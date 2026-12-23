@@ -1,0 +1,34 @@
+# Dati pesanti (LEMON, atlanti, leadfield scaricati): non versionare
+data/raw/
+data/processed/
+data/external/
+*.set
+*.fdt
+*.vhdr
+*.eeg
+*.vmrk
+*.edf
+*.zarr/
+*.npy
+*.npz
+*.h5
+*.hdf5
+*.mat
+
+# Materiale del corso (slide del professore): non ridistribuire
+main.pdf
+
+# Risultati rigenerabili
+results/runs/
+results/figures/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+.pytest_cache/
+.env
+
+# Claude Code locale
+.claude/
