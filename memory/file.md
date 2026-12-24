@@ -25,6 +25,11 @@ Stato reale della repo:
 | `scripts/plot_connectome.py` | figura del connettoma (matrice, rete, peso vs distanza) in `results/figures/` | `data/external/{enigma,anatomy}` |
 | `envs/wholebrain.yml`, `envs/export_tmp.yml` | ambienti conda (principale con torch cu130; temporaneo per export ENIGMA/BrainSpace) | — |
 | `configs/lemon_subjects_young.txt` | 143 soggetti giovani LEMON | download dati |
+| `scripts/plot_anatomy_checks.py`, `plot_gradient_effect.py`, `plot_normalization.py` | figure di controllo (topografie leadfield, distanze/ritardi, gradiente, effetto su tau, normalizzazione) | `data/external/*` |
+| `scripts/01_qc_subject.py` | QC di un soggetto LEMON: blocchi EC/EO, ampiezze, spettri, alfa; figure + tabelle in `results/{figures,tables}` | `data/raw/lemon/<sub>`, `events.tsv` (NON il .vmrk: codici rinumerati) |
+| `src/nodes.py` | nodi singoli WC e JR: punti fisso, Jacobiana, modi (frequenza, smorzamento), PSD lineare, simulazione (Heun stocastico / RK4), `time_scale` | usato da `scripts/02_single_node.py`, `tests/test_nodes.py` |
+| `scripts/02_single_node.py` | Milestone 1: biforcazioni, regimi, Hopf, mappa scala temporale, tracce, spettro lineare vs simulato; tabelle `results/tables/nodo_*.csv` e `nodo_singolo.md` | `src/nodes.py` |
+| `tests/test_anatomy.py`, `tests/test_nodes.py` | 16 test pytest (normalizzazione, punti fisso, time_scale, spettro lineare = simulato, integratore) | — |
 
 ## Convenzioni di codice
 - Config esplicite (yaml), seed salvato in ogni run, nessun parametro magico (brief §13).

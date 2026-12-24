@@ -35,3 +35,8 @@
 - Normalizzazione connettoma: spiegata a Pietro (forza media vs raggio spettrale vs riga); forza media 151,8, raggio spettrale 173,5 (rapporto 1,14), forza min/max 34/330. Decisione ancora aperta. Figura: `scripts/plot_normalization.py`.
 - Normalizzazione DECISA (Pietro, 2026-12-24): si usano A (forza media) e B (raggio spettrale); riga-per-riga scartata. Implementata `anatomy.normalize_connectome` + `tests/test_anatomy.py` (6 test ok). A e B differiscono di una costante (1,143): con G libero il fit e' identico, si fitta con A e si riporta G anche in B (G_B = 1,143*G_A). Vale solo se i bound/prior di G sono espressi nella scala usata.
 - Pulizia LEMON FATTA: `data/raw/lemon/` ha 143 sub-* + README + dataset_description + CSV eta', 86 GB. `00_build_anatomy.py` rilanciato su di essa: 143 channels.tsv identici, leadfield/centroidi/distanze identici a prima.
+
+## Stato 2026-12-24 (notte)
+- Fatto: QC sub-010003 (`scripts/01_qc_subject.py`), nodi singoli WC/JR (`src/nodes.py`, `scripts/02_single_node.py`), 16 test ok. NON ancora committato.
+- Prossimo: QC su un campione piu' ampio di soggetti (non solo sub-010003) per scegliere regole di esclusione canali/epoche; Milestone 2 (rete 68 regioni + ritardi + leadfield, EEG sintetico); decidere con Pietro la variabile EEG per WC (E vs E-I) e rapporto tau_I/tau_E (ora 1).
+- Aperto: verificare verbatim massa/riferimento LEMON (testo Babayan 2019, parte non letta) e provenienza parametri WC72.

@@ -83,3 +83,18 @@
 
 ### 2026-12-24 Normalizzazione del connettoma (decisa)
 Scala fissa per dare significato a G (senza, C*10 e G/10 sono lo stesso modello; surrogati e controlli vanno riscalati col metodo stesso). Si usano due scale equivalenti a meno di una costante: A = forza media in ingresso (151,81), B = raggio spettrale (173,54); rapporto 1,143. Fit con A, G riportato anche in B. Riga-per-riga scartata: cancella la differenza tra nodi centrali e periferici, che e' parte dell'anatomia testata.
+
+### 2026-12-24 QC LEMON (sub-010003) - fatti verificati
+- Blocchi: 8 EC + 8 EO da 60 s, EC per primo, ~480 s per condizione, durata 1007,9 s, 61 canali EEG + VEOG, riferimento FCz (non presente tra i canali: potenziali relativi a FCz).
+- Nel `.vmrk` i codici sono RINUMERATI (S210 -> 'S  4', S200 -> 'S  3', gli "S 1" originali -> 'S  2', il commento a t=0 -> 'S  1'): usare sempre `events.tsv`, non le annotazioni lette da MNE.
+- Alfa posteriore EC/EO: picco 10,0 Hz, rapporto potenza 7,2 (effetto Berger presente); EO ha picco debole. Nessuna rete a 50 Hz evidente. Ampiezza mediana 8,9 uV (1-40 Hz). ~5% epoche da 2 s con picco-picco >150 uV (blink).
+- Canale T7 con rumore ad alta frequenza (60-95 Hz, z=3,3): candidato da escludere/interpolare.
+- AFz: registrato come canale normale (std e correlazione coi vicini 0,97). Il README dice "ground = AFz (inferred)": probabilmente sbagliato; un riassunto (NON verificato verbatim) della pagina Babayan 2019 dice riferimento FCz e massa allo sterno.
+- Riferimento medio: leadfield e dati usano la media sui 61 canali (FCz escluso): coerente tra modello e dati, lieve differenza dalla media a 62 con FCz=0 (da dichiarare).
+
+### 2026-12-24 Nodi singoli (Milestone 1) - decisioni e risultati
+- Equazioni/convenzioni in `src/nodes.py`. Tempo in s; `time_scale` k: deriva*k (frequenze*k, smorzamento e punto fisso invariati). Rumore additivo bianco: WC su E, JR su p (x A*a). Osservata: WC E, JR y1-y2. Integratore: Heun stocastico (Euler-Maruyama aggiunge smorzamento negativo ~omega^2 dt/2 e destabilizza i modi con smorzamento <~0,01: trovato e corretto).
+- WC: set a ciclo limite di Wilson-Cowan 1972 (provenienza non verificata sul testo originale) MA c_ee=12 invece di 16: con 16 non esiste fuoco stabile vicino a Hopf. tau_E=tau_I=10 ms, drive P. Regimi: P<1,3 nodo silente; 1,3-4,9 fuoco stabile poco smorzato (smorzamento ~0,01, f(k=1) 23-70 Hz); Hopf a P=4,97; 5-6,8 ciclo limite; 6,9 bistabile; >=7 nodo stabile.
+- JR (A=3,25 B=22 a=100 b=50 C=135 e0=2,5 v0=6 r=0,56): Hopf a p=89,8 (10,4 Hz) e p=315,7 (11,2 Hz); ciclo limite alfa (~11 Hz, ampiezza ~3 mV picco-picco a p=220) in mezzo; p<~90 bistabile; p>316 fuoco stabile (smorzamento 0,003 a 316, 0,08 a 500, 0,33 a 700). JR ha alfa ~10-11 Hz con costanti standard (k~0,9).
+- WC per avere alfa locale (10 Hz) serve k=0,14-0,43 (tau_eff 23-70 ms, cioe' 2-7 volte le costanti standard); WC "veloce": k~1 da' 40-70 Hz (gamma) -> alfa dovrebbe emergere da rete/ritardi. Range lento/veloce in `results/tables/nodo_scala_temporale.csv`.
+- Spettro lineare (formula analitica) vs simulazione non lineare: correlazione log-PSD 2-30 Hz >=0,998 in 6 casi (smorzamento 0,01-0,38), picchi uguali entro 0,25 Hz, con rumore piccolo (std osservata 1e-3 per WC, 0,03 mV per JR). Con rumore grande vicino a Hopf il lineare smette di valere (dato da ricordare per il fit).

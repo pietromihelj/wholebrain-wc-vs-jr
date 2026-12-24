@@ -1,0 +1,4 @@
+modello,drive,freq_hz_k1,verso
+WC,4.971,70.78,stabile -> instabile (aumentando il drive)
+JR,89.829,10.38,stabile -> instabile (aumentando il drive)
+JR,315.696,11.16,instabile -> stabile

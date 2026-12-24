@@ -1,0 +1,10 @@
+modello,drive_da,drive_a,regime
+WC,0.0,1.2,nodo stabile (nessuna oscillazione)
+WC,1.3,4.9,fuoco stabile (risonanza rumorosa)
+WC,5.0,6.8,ciclo limite
+WC,6.9,6.9,bistabile: punto fisso stabile + ciclo limite
+WC,7.0,8.0,nodo stabile (nessuna oscillazione)
+JR,0.0,80.0,bistabile: due attrattori stabili
+JR,90.0,110.0,bistabile: punto fisso stabile + ciclo limite
+JR,120.0,310.0,ciclo limite
+JR,320.0,700.0,fuoco stabile (risonanza rumorosa)
