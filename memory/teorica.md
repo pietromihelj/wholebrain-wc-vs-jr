@@ -28,3 +28,48 @@
 - `participants.tsv` NEMAR ha età/sesso **tutti n/a**: gruppo giovane/anziano non identificabile da lì. Fonte alternativa: `META_File_IDs_Age_Gender_Education_Drug_Smoke_SKID_LEMON.csv` sul server originale MPI (ftp.gwdg.de, 39 KB). Da scaricare e incrociare con gli ID.
 - Contenuto del dataset (README NEMAR): giovani 20–35 anni N=153, anziani 59–77 N=74 (conteggi della README originale; il dataset ha 215 soggetti).
 - `.github/` e `.nemar/` dentro il clone sono infrastruttura NEMAR (workflow di validazione/DOI, metadati): irrilevanti per il progetto. `.nemar/availability-report.json` conferma 430 file (215 × .eeg + .vhdr) e 136,28 GB, dataset completo.
+
+### 2026-12-23 — Selezione soggetti e struttura dei file LEMON
+- Età dal CSV originale MPI (a fasce di 5 anni): 20–35 anni = 152 soggetti nel CSV; di questi **143 sono presenti in NEMAR** → lista in `configs/lemon_subjects_young.txt` (92,3 GB). 1 soggetto 35–40 e i 55–80 anni (anziani) esclusi. 12 ID del CSV non sono in NEMAR (5 non registrati + 7 altri).
+- Scelta: scaricare solo i giovani (coerente col brief; gli anziani introdurrebbero un confondente di età con un connettoma template giovane). Il soggetto di prova sub-010002 è 65–70 anni → non fa parte del campione.
+- Struttura registrazione (verificata su un file): 16 blocchi alternati, **EC per primo** (S210 da ~6 s), ognuno ~58–60 s; i marker S210/S200 si ripetono ogni 2 s dentro il blocco (30 per blocco, 240 per condizione), NON solo all'onset come dice la README. EC totale ≈ 8 blocchi ≈ 8 min. Altri marker: "S 1" (17, significato non noto), un Comment a t=0.
+- Il dato NEMAR è il raw originale MPI ri-scritto in BrainVision float32 da `convert_lemon.py` (EEGDash); unica modifica: VEOG ritipizzato EOG. I campi di sidecar (ground AFz, 50 Hz, ecc.) sono testo fisso dello script, non misure per soggetto. AFz risulta comunque tra i canali dati: da chiarire.
+- Layout finale dati (non versionato): `data/raw/lemon/{README.md, dataset_description.json, META_File_IDs_...csv, sub-XXXXXX/eeg/*}` solo giovani; niente clone git-annex.
+
+### 2026-12-23 — Verifica fonti anatomiche (da documentazione, nulla installato)
+- **ENIGMA `load_sc()`**: SIFT2, matrice di gruppo **log-trasformata** e **sparsificata** con soglia dipendente dalla distanza (preserva la distribuzione delle lunghezze); NON sono conteggi grezzi né densi. Nessuna matrice di lunghezze. Richiede **Python 3.10 + VTK 9.3.1** (BSD-3) → env conda dedicato, esportare una volta la matrice in `data/external/` e non portarsi dietro la dipendenza. Nessun loader di gradiente trovato.
+- **Margulies 2016** su neuromaps: `('margulies2016','fcgradient01','fsLR','32k')`; trasformazione `fslr_to_fsaverage`; parcellazione con `Parcellater` (DK via `annot_to_gifti` sui `.annot` di `aparc`, passaggio dedotto, non documentato). neuromaps richiede Connectome Workbench (`wb_command`). Null parcellati: `alexander_bloch` (con `parcellation=`), `vasa`, `hungarian`, `baum`, `cornblath` (documentazione incoerente).
+- **ENIGMA `spin_test(map1, map2, surface_name='fsa5', parcellation_name='aparc', type, n_rot, null_dist)`** testa la correlazione tra due mappe; per il fit di γ servono le mappe h ruotate → `rotate_parcellation` o i null di neuromaps.
+- **MNE**: `fetch_fsaverage()` → BEM 3 strati + `fsaverage-ico-5-src.fif` (20484 vertici) + trans. Il tutorial usa il montaggio **`fsaverage_1005`** (non `standard_1005`: correggo la proposta precedente). Orientazione fissa richiede `convert_forward_solution(..., surf_ori=True, force_fixed=True)` (non nel tutorial, da conoscenza mia: da provare). Etichette DK: 68 o 70? e copertura canali LEMON (PO9, PO10, AF7…) da verificare all'installazione.
+- **Connettomi con lunghezze di fibra (non confermati)**: tvb-data (Zenodo 10128131, 337 MB: default connectivity non confermata come DK-68); Rosen & Halgren 2021 (pagina eNeuro 403, non letta); consensus Betzel 2019 (metodo, non dati).
+
+### 2026-12-23 — Ambienti Python e torch (RTX 5080)
+- Sistema: Fedora 44, kernel 7.2, driver NVIDIA 615.71 (CUDA 13.4), conda 25.11 (canale solo conda-forge), Python di sistema 3.14.
+- `ml_env` (altro progetto, NON toccare): Python 3.11, torch **2.13.0+cu130** (pip) con `torch.cuda.is_available()=True` e arch list con `sm_120` → è la build che funziona sulla 5080. Se serve torch qui: riprodurre esattamente questa versione e verificare arch list + `is_available()`; non usare altri wheel.
+- Scelta: due ambienti. `wholebrain` (py 3.11, senza torch: il baseline lineare non usa GPU) e `export_tmp` usa-e-getta (py 3.10 + vtk 9.3.1 + enigmatoolbox + brainspace) per esportare dati anatomici in `.npy/.csv` in `data/external/`, poi si elimina (stessa logica per altre conversioni future). `wholebrain` include `torch==2.13.0+cu130` (indice PyTorch cu130 verificato: wheel cp311 x86_64 presente). File in `envs/`.
+
+### 2026-12-23 — Piano per il connettoma ENIGMA (da eseguire quando sarà esportato)
+1. Esportare in `export_tmp`: matrice 68×68 + etichette in ordine, in `.npy/.csv` (non versionati).
+2. Ispezionare: base del log, valori minimi, significato degli zeri (assenza vs log(1)=0), sparsità, connessione del grafo, simmetria, asimmetrie emisferiche.
+3. Decidere la scala del peso (valori così come sono o riportati in lineare) con la distribuzione davanti; dichiararlo nel README.
+4. Simmetrizzare, diagonale a 0, normalizzare (forza media in ingresso; sensibilità riga e raggio spettrale).
+5. Distanze: centroidi DK su `fsaverage` (MNE) → `τᵢⱼ = Dᵢⱼ/v`.
+6. Costruire i null (rimescolato con forza dei nodi preservata, geometrico `exp(-d/λ)`).
+7. Non fidarsi dell'ordine delle regioni: allineare SEMPRE per nome ai label DK di `fsaverage` (leadfield) e al gradiente.
+
+### 2026-12-23 — Gradiente: fsaverage vs fsLR (verifica doc, non installato)
+- Nessuna mappa Margulies su fsaverage trovata (NeuroVault: mappe volumetriche; neuromaps: solo fsLR 32k). BrainSpace ha `load_gradient(name, idx, join)` "for conte69" (Conte69 ≈ fsLR 32k, dalla doc BrainSpace; nomi accettati non verificati).
+- Idea: il gradiente serve come 68 numeri per regione DK → si può parcellarlo **direttamente in fsLR** se si hanno le etichette DK su fsLR/conte69 (un thread ENIGMA dice che l'ordine delle parcelle è lo stesso su fsa5 e Conte69), senza ricampionare e senza `wb_command`. Nessun file DK-su-fsLR già pronto trovato. Da verificare in `export_tmp`.
+
+### 2026-12-23 — Matrice ENIGMA ispezionata (esportata in `data/external/enigma/{sc_ctx.npy, sc_ctx_labels.txt}`, non versionati)
+- 68×68 float64, **simmetrica**, diagonale 0, ordine = 34 regioni `L_*` poi 34 `R_*` (alfabetico DK, `L_insula` ultima per emisfero; nomi tipo `L_bankssts`, da mappare a `bankssts-lh` di MNE). Grafo connesso (68/68), nessun nodo isolato; grado min/mediana/max 4/20/41; forza (somma pesi) 34/141/330; autovalore massimo 173,5.
+- **Sparsa**: 30,6% delle coppie non nulle (45% intra-emisferico, 17% inter-emisferico). Connessioni omotopiche (stessa regione L–R): solo **22 su 34** non nulle → accoppiamento interemisferico probabilmente sottostimato (soglia + tractografia); da dichiarare come limite.
+- Valori non nulli in [1,24; 12,6], mediana 7,5; nessun valore ≤1 → gli zeri sono archi assenti, non log(1). Compatibili con log naturale di pesi SIFT2 (log10 darebbe ~4·10¹² streamline, più dei 40 milioni totali); la base esatta NON è dimostrata. Non sono interi (pesi SIFT2 frazionari).
+- Conseguenza: il range è compresso (rapporto ~10 tra arco più debole e più forte in scala log, ~10⁵ in lineare). Scegliere con sensibilità: (A) valori così come sono [baseline proposta], (B) esponenziale (lineare; dipende dalla base), (C) binaria (solo pattern), eventualmente (D) rango.
+- Normalizzazione: dividere per la forza media in ingresso porta il raggio spettrale a ~1,2 (autovalore 173,5 vs forza mediana 141): G ha un significato leggibile.
+
+### 2026-12-23 — Letteratura sul connettoma ENIGMA e scelta del peso
+- Dal paper ENIGMA (Larivière et al. 2021, Nat Methods; letto solo in parte via bioRxiv, Methods non verbatim) e dalla doc: 207 adulti sani HCP, MRtrix3, 40 milioni di streamline iniziali, FA cutoff 0,06, SIFT2, DK 68 corticali + 14 sottocorticali; matrice di gruppo con soglia dipendente dalla distanza (ref. [103], presumibilmente Betzel et al. 2019, Network Neuroscience 3(2):475, non nominata nel testo letto) e poi "log transformed to reduce connectivity strength variance". **Base del log, offset e ordine log/soglia: non dichiarati.** Betzel 2019: la soglia uniforme sovra-rappresenta le connessioni corte; quella dipendente dalla distanza preserva la distribuzione delle lunghezze.
+- **Decisione di Pietro: baseline = valori della matrice così come sono (opzione A).** La base conta solo se si esponenzia (opzione B): lì assumere ln e dichiararlo. C (binaria) come controllo.
+- Connessioni omotopiche **assenti** (12/34): bankssts, fusiform, inferiorparietal, lateraloccipital, middletemporal, parsopercularis, parsorbitalis, parstriangularis, superiortemporal, supramarginal, transversetemporal, insula (cortecce laterali). Presenti e forti: superiorfrontal (12,6), paracentral, superiorparietal, rostralmiddlefrontal, precentral, precuneus. Rilevante per la sincronia posteriore interemisferica (lateraloccipital!). Possibile sensibilità futura: aggiungere le coppie omotopiche mancanti.
+- Allineamento regioni: sempre **per nome**. ENIGMA ha ordine `L_*` poi `R_*` con `insula` ultima; MNE (`sort=True`) ordina per nome, quindi `-lh/-rh` risultano alternati. Mappare con `L_x`→`x-lh`, `R_x`→`x-rh` e verificare che i 68 nomi coincidano.

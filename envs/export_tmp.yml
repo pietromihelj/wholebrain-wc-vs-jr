@@ -1,0 +1,18 @@
+# Ambiente TEMPORANEO per esportare dati anatomici in formato semplice (.npy / .csv) in data/external/.
+# ENIGMA richiede Python 3.10 + VTK 9.3.1 (README/PyPI di enigmatoolbox); BrainSpace usa VTK anch'esso.
+# Uso: crearlo, lanciare lo script di export, controllare i file, poi eliminarlo:
+#   conda env create -f envs/export_tmp.yml
+#   conda env remove -n export_tmp
+# Se brainspace entra in conflitto con enigmatoolbox, si separano in due ambienti temporanei.
+name: export_tmp
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - vtk=9.3.1
+  - numpy
+  - pandas
+  - pip
+  - pip:
+      - enigmatoolbox
+      - brainspace

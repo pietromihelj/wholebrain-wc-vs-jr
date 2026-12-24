@@ -1,0 +1,28 @@
+# Ambiente principale del progetto whole-brain WC vs JR.
+# Creazione:  conda env create -f envs/wholebrain.yml
+# NIENTE torch/JAX qui: il baseline lineare non usa la GPU. Se serviranno, vedi memory/teorica.md
+# (build torch che funziona sulla RTX 5080: la stessa di ml_env, 2.13.0+cu130 da pip).
+# Solo canale conda-forge (come nella config conda di Pietro).
+name: wholebrain
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11        # stessa minor di ml_env, dove torch+RTX5080 e' verificato
+  - numpy
+  - scipy
+  - pandas
+  - matplotlib
+  - pyyaml
+  - nibabel            # lettura atlanti / superfici FreeSurfer
+  - mne                # EEG, fsaverage, forward model (leadfield)
+  - joblib
+  - tqdm
+  - pytest
+  - ipython
+  - pip
+  - pip:
+      # torch con CUDA 13.0: stessa build di ml_env (verificata su RTX 5080: sm_120 + is_available=True).
+      # L'indice PyTorch cu130 contiene torch-2.13.0+cu130 per cp311 manylinux x86_64.
+      # Non aggiornare a mano: altre versioni/CUDA non sono verificate su questa macchina.
+      - --extra-index-url https://download.pytorch.org/whl/cu130
+      - torch==2.13.0+cu130
