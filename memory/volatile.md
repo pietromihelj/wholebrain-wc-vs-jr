@@ -40,3 +40,10 @@
 - Fatto: QC sub-010003 (`scripts/01_qc_subject.py`), nodi singoli WC/JR (`src/nodes.py`, `scripts/02_single_node.py`), 16 test ok. NON ancora committato.
 - Prossimo: QC su un campione piu' ampio di soggetti (non solo sub-010003) per scegliere regole di esclusione canali/epoche; Milestone 2 (rete 68 regioni + ritardi + leadfield, EEG sintetico); decidere con Pietro la variabile EEG per WC (E vs E-I) e rapporto tau_I/tau_E (ora 1).
 - Aperto: verificare verbatim massa/riferimento LEMON (testo Babayan 2019, parte non letta) e provenienza parametri WC72.
+
+## Stato 2026-12-24 (altro PC, senza dati ne' conda)
+- Su questo PC: Windows, `.venv` (Python 3.11) + `requirements.txt`; NIENTE dati (LEMON/ENIGMA/fsaverage) ne' conda. Lavoro fatto SOLO su dati sintetici.
+- Scritti e testati (vedi `file.md`): rete con ritardi, spettri lineari (Woodbury), simulazione non lineare, osservazione, feature, Nyquist con ritardi, fit + recovery + split-half, null, lemon (I/O testato su BrainVision finto), config yaml, script 03/04. 69 test, TUTTI passano (corsa completa ~25 min; l'e2e rumoroso e' stato corretto: vedi teorica.md). `pytest -m "not slow"` e' la corsa veloce.
+- NON ancora committato. Nessun fit su dati veri.
+- Decisioni APERTE per Pietro: (1) variabile EEG WC (E vs E-I) e tau_I/tau_E; (2) come accoppiare JR (S(y1-y2) in p, scelta mia) e confrontare G; (3) pesi in frequenza (proposta log_freq); (4) limiti dei parametri (proposte in `configs/models.yaml`); (5) soglie QC LEMON (canali: z>3, epoche p2p>150 uV; interpolare i canali anomali); (6) scala dei pesi del null geometrico; (7) soglia smorzamento per "risonanza rumorosa" (0,1).
+- Da fare quando ci sono i dati: `00_build_anatomy.py` + export ENIGMA per `data/external/`, QC su piu' soggetti, `load_subject_ec` su LEMON, centroidi sulla sfera per lo spin test, controllo che il formato di `gradient_fc1_dk68.csv` sia letto bene da `load_real_anatomy`.

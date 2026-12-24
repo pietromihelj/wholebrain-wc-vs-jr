@@ -30,6 +30,20 @@ Stato reale della repo:
 | `src/nodes.py` | nodi singoli WC e JR: punti fisso, Jacobiana, modi (frequenza, smorzamento), PSD lineare, simulazione (Heun stocastico / RK4), `time_scale` | usato da `scripts/02_single_node.py`, `tests/test_nodes.py` |
 | `scripts/02_single_node.py` | Milestone 1: biforcazioni, regimi, Hopf, mappa scala temporale, tracce, spettro lineare vs simulato; tabelle `results/tables/nodo_*.csv` e `nodo_singolo.md` | `src/nodes.py` |
 | `tests/test_anatomy.py`, `tests/test_nodes.py` | 16 test pytest (normalizzazione, punti fisso, time_scale, spettro lineare = simulato, integratore) | — |
+| `src/synthetic.py` | anatomia SINTETICA (`synthetic_anatomy`) per testare senza dati; `Anatomy` (C, D, L, centroidi, h); `load_real_anatomy`/`get_anatomy` leggono `data/external/` se esiste | tutto il resto |
+| `src/network.py` | rete di N nodi con ritardi: `Network` (modello, Cn, D, v, G, drive, time_scale scalare o (n,), sigma, delay_scale), punto fisso di rete (Newton + continuazione), Jacobiana a blocchi, `gradient_time_scale`; i nodi in `nodes.py` hanno ora `drift(y, inp)` e `coupling_output` | `nodes.py`; usato da linear_spectra/simulate/diagnostics/fitting |
+| `src/linear_spectra.py` | cross-spettro analitico della rete linearizzata con ritardi: formula di Woodbury (n x n invece di n*ns), `hx_bruteforce` per i test | `network.py` |
+| `src/simulate.py` | simulazione NON lineare con ritardi (Heun stocastico, buffer circolare), riferimento del ramo lineare | `network.py` |
+| `src/observation.py` | modello di osservazione: leadfield, guadagno, fondo piatto, average reference; ciclo interno `fit_gain_floor` | `fitting.py` |
+| `src/features.py` | PSD/cross-spettro/coerenza immaginaria/dwPLI, pesi in frequenza (stessa funzione per dati reali e simulati), versioni su epoche | `lemon.py`, `fitting.py` |
+| `src/diagnostics.py` | stabilita' CON ritardi (Nyquist adattivo), regime, sweep (G, ritardi...), `compensated_g0`, etichetta origine alfa | `linear_spectra.py` |
+| `src/fitting.py` | `FitSpec`, fit globale (DE + Nelder-Mead) su log-PSD, parameter/model recovery, split-half (tetto e fit) | tutto |
+| `src/nulls.py` | null: connettoma rimescolato/geometrico, ritardi rimescolati/uniformi/nulli, gradiente permutato/spin/postero-anteriore | `fitting.FitSpec(connectome=..., delays_D=...)` |
+| `src/lemon.py` | preprocessing LEMON: blocchi EC, epoche da 2 s, canali anomali, rigetto, `load_subject_ec` (MNE). Testato SOLO su file BrainVision sintetico | `features.py` |
+| `scripts/03_synthetic_pipeline.py`, `04_nulls_synthetic.py` | pipeline sintetica end-to-end (Milestone 2) e protocollo dei null su dati sintetici (Milestone 5) | `src/*` |
+| `configs/models.yaml`, `src/config.py` | parametri espliciti di nodi, limiti, fit, null (PROPOSTE marcate); `fitspec_from_config(model, anatomy, variant=...)` costruisce il `FitSpec` dai yaml (test: coincide con `fitting.default_bounds`) | `fitting.py` |
+| `tests/test_network.py`, `test_diagnostics.py`, `test_fitting.py`, `test_features_lemon_nulls.py` | test della rete, Nyquist, fit/recovery, feature, lemon (I/O sintetico), null. Marcatore `slow` (`pytest.ini`) | — |
+| `requirements.txt`, `.venv/` | ambiente Windows (senza conda): `python -m venv .venv` + `pip install -r requirements.txt` | — |
 
 ## Convenzioni di codice
 - Config esplicite (yaml), seed salvato in ogni run, nessun parametro magico (brief §13).

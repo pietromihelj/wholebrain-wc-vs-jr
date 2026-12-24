@@ -1,0 +1,252 @@
+"""Fit del modello whole-brain lineare sul log-spettro EEG per canale (brief sez. 7, 9).
+
+Parametri:
+  DINAMICI (3, ottimizzazione esterna):  G, drive, time_scale    [+ gamma se si fitta il gradiente, Milestone 7]
+  OSSERVAZIONE (2, ciclo interno):       guadagno g, fondo piatto floor  (observation.fit_gain_floor)
+Loss = errore quadratico medio pesato sul log-spettro (canali x frequenze), pesi `features.fit_weights`.
+Se la rete e' instabile (criterio di Nyquist con ritardi, diagnostics) la loss e' una penalita' grande e liscia:
+il fit lineare non puo' scegliere il ciclo limite (brief sez. 10), lo si dichiara con il regime riportato.
+
+Il target e' sempre una matrice (n_f, n_canali) di log-PSD sulla griglia `freqs` della specifica: puo' venire da
+LEMON (media di gruppo), da un EEG sintetico (parameter/model recovery) o da una simulazione non lineare.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+
+import numpy as np
+from scipy.optimize import differential_evolution, minimize
+
+from . import diagnostics as dg
+from . import features, observation
+from .anatomy import normalize_connectome
+from .linear_spectra import regional_cross_spectrum
+from .network import Network, gradient_time_scale
+from .synthetic import Anatomy
+
+PENALTY = 1e3
+
+
+@dataclass
+class FitSpec:
+    """Tutto cio' che definisce UN fit, esplicito (nessun parametro nascosto)."""
+    model: str                                   # "wc" | "jr"
+    anatomy: Anatomy
+    v: float = 5.0                               # m/s (deciso 2026-12-24)
+    normalization: str = "mean_strength"         # deciso 2026-12-24
+    freqs: np.ndarray = field(default_factory=lambda: np.arange(2.0, 30.01, 1.0))
+    weight_scheme: str = "log_freq"              # PROPOSTA, da confermare (features.fit_weights)
+    bounds: dict = field(default_factory=dict)   # {"G": (lo, hi), "drive": (lo, hi), "time_scale": (lo, hi)}
+    with_floor: bool = True
+    node_kw: dict = field(default_factory=dict)
+    fit_gamma: bool = False                      # Milestone 7: gradiente su time_scale
+    gamma_bounds: tuple = (-0.5, 0.5)
+    sigma: float = 1.0                           # rumore dinamico fisso a 1 (g lo assorbe)
+    connectome: np.ndarray | None = None         # connettoma ALTERNATIVO (null): se None usa anatomy.C
+    delays_D: np.ndarray | None = None           # distanze ALTERNATIVE (null ritardi): se None usa anatomy.D
+    delay_scale: float = 1.0
+
+    def __post_init__(self):
+        C = self.anatomy.C if self.connectome is None else self.connectome
+        self.Cn, self.norm_scale = normalize_connectome(C, self.normalization)
+        self.D = self.anatomy.D if self.delays_D is None else self.delays_D
+        self.weights = features.fit_weights(self.freqs, self.weight_scheme)
+        if self.fit_gamma and self.anatomy.h is None:
+            raise ValueError("fit_gamma richiede il gradiente anatomy.h")
+
+    @property
+    def n_ch(self) -> int:
+        return self.anatomy.L.shape[0]
+
+    def make_network(self, G: float, drive: float, time_scale: float, gamma: float = 0.0) -> Network:
+        ts = gradient_time_scale(time_scale, gamma, self.anatomy.h) if (self.fit_gamma or gamma != 0.0) else time_scale
+        return Network(model=self.model, Cn=self.Cn, D=self.D, v=self.v, G=G, drive=drive, time_scale=ts,
+                       sigma=self.sigma, node_kw=self.node_kw, delay_scale=self.delay_scale)
+
+
+def default_bounds(model: str) -> dict:
+    """PROPOSTE di limiti (NON decisi da Pietro). Derivate dai regimi del nodo singolo (memory/teorica.md):
+    WC: drive P in (1.3, 4.9) = fuoco stabile prima di Hopf (4.97); time_scale 0.1-2 copre "lento" (0.14-0.43) e
+    "veloce" (~1). JR: p in (320, 700) = fuoco stabile sopra la Hopf superiore (315.7); time_scale 0.5-1.5.
+    G: intervallo largo, le soluzioni instabili vengono penalizzate (il bordo reale lo trova il fit)."""
+    if model == "wc":
+        return {"G": (0.0, 1.0), "drive": (1.3, 4.9), "time_scale": (0.1, 2.0)}
+    if model == "jr":
+        return {"G": (0.0, 200.0), "drive": (320.0, 700.0), "time_scale": (0.5, 1.5)}
+    raise ValueError(model)
+
+
+def predict_psd_dyn(spec: FitSpec, G: float, drive: float, time_scale: float, gamma: float = 0.0):
+    """PSD ai sensori con g=1 e fondo=0 (parte dinamica pura) (n_f, n_ch) e il regime. None se instabile."""
+    net = spec.make_network(G, drive, time_scale, gamma)
+    try:
+        y, iso_ok = net.fixed_point()
+    except RuntimeError:
+        return None, None
+    if not iso_ok:
+        return None, None
+    nz = dg.nyquist_unstable_count(net, y)
+    if nz != 0:
+        return None, None
+    S_x = regional_cross_spectrum(net, spec.freqs, y)
+    p = observation.component_psd(S_x, spec.anatomy.L)
+    if not np.all(np.isfinite(p)) or (p <= 0).any():
+        return None, None
+    return p, net
+
+
+def _unpack(spec: FitSpec, theta):
+    G, drive, ts = theta[:3]
+    gamma = theta[3] if spec.fit_gamma else 0.0
+    return float(G), float(drive), float(ts), float(gamma)
+
+
+def loss_theta(theta, spec: FitSpec, target_log: np.ndarray) -> float:
+    """Loss esterna: lancia il ciclo interno (g, floor). Penalita' liscia se instabile."""
+    G, drive, ts, gamma = _unpack(spec, theta)
+    p, _ = predict_psd_dyn(spec, G, drive, ts, gamma)
+    if p is None:
+        return PENALTY
+    inner = observation.fit_gain_floor(p, target_log, spec.weights, spec.n_ch, spec.with_floor)
+    return float(inner["loss"])
+
+
+@dataclass
+class FitResult:
+    theta: dict
+    loss: float
+    gain: float
+    floor: float
+    floor_share: float
+    regime: object
+    model_log_psd: np.ndarray
+    n_eval: int
+    stuck_at_penalty: bool
+
+
+def fit_group(spec: FitSpec, target_log: np.ndarray, seed: int = 69, maxiter: int = 40, popsize: int = 10,
+              polish: bool = True, x0: np.ndarray | None = None) -> FitResult:
+    """Fit globale (differential evolution, derivate non necessarie: la loss ha scalini di stabilita') + rifinitura locale.
+    Con `x0` aggiunge un punto di partenza alla popolazione iniziale (utile nei test di recovery)."""
+    b = {**default_bounds(spec.model), **spec.bounds}
+    bounds = [b["G"], b["drive"], b["time_scale"]] + ([spec.gamma_bounds] if spec.fit_gamma else [])
+    counter = {"n": 0}
+
+    def f(th):
+        counter["n"] += 1
+        return loss_theta(th, spec, target_log)
+
+    init = "sobol"
+    if x0 is not None:
+        rng = np.random.default_rng(seed)
+        lo, hi = np.array(bounds).T
+        pop = lo + (hi - lo) * rng.random((popsize * len(bounds), len(bounds)))
+        pop[0] = np.clip(x0, lo, hi)
+        init = pop
+    res = differential_evolution(f, bounds, seed=seed, maxiter=maxiter, popsize=popsize, tol=1e-8,
+                                 polish=False, init=init, updating="immediate")
+    x, fx = res.x, res.fun
+    if polish and fx < PENALTY:
+        for _ in range(3):                                   # riavvii: Nelder-Mead si ferma facilmente su valli strette
+            loc = minimize(f, x, method="Nelder-Mead", bounds=bounds,
+                           options=dict(xatol=1e-7, fatol=1e-12, maxiter=800, adaptive=True))
+            if loc.fun < fx - 1e-12:
+                x, fx = loc.x, loc.fun
+            else:
+                break
+    G, drive, ts, gamma = _unpack(spec, x)
+    p, net = predict_psd_dyn(spec, G, drive, ts, gamma)
+    if p is None:
+        return FitResult(dict(G=G, drive=drive, time_scale=ts, gamma=gamma), float(fx), np.nan, np.nan, np.nan,
+                         None, np.full_like(target_log, np.nan), counter["n"], True)
+    inner = observation.fit_gain_floor(p, target_log, spec.weights, spec.n_ch, spec.with_floor)
+    model_log = np.log(inner["gain"] ** 2 * p + inner["floor"] * (1 - 1 / spec.n_ch))
+    return FitResult(dict(G=G, drive=drive, time_scale=ts, gamma=gamma), float(inner["loss"]), inner["gain"],
+                     inner["floor"], inner["floor_share"], dg.classify_regime(net, spec.freqs), model_log,
+                     counter["n"], False)
+
+
+# ----------------------------------------------------------------------------------------------
+# dati sintetici, recovery, split-half
+# ----------------------------------------------------------------------------------------------
+def synthetic_target(spec: FitSpec, theta: dict, gain: float, floor: float, n_segments: int | None = None,
+                     seed: int = 69) -> np.ndarray:
+    """Log-spettro "dati" generato dal modello con parametri noti. Se `n_segments` e' dato, aggiunge il rumore di
+    stima di una PSD media su n segmenti: log(chi2_{2K}/(2K)), sd ~ 1/sqrt(K) (per bin; indipendente tra canali)."""
+    p, net = predict_psd_dyn(spec, theta["G"], theta["drive"], theta["time_scale"], theta.get("gamma", 0.0))
+    if p is None:
+        raise ValueError("i parametri veri danno una rete instabile")
+    lg = np.log(gain ** 2 * p + floor * (1 - 1 / spec.n_ch))
+    if n_segments:
+        rng = np.random.default_rng(seed)
+        K = n_segments
+        lg = lg + np.log(rng.chisquare(2 * K, size=lg.shape) / (2 * K))
+    return lg
+
+
+def parameter_recovery(spec: FitSpec, truths: list[dict], gain: float = 1.0, floor: float = 0.0,
+                       n_segments: int | None = 200, seed: int = 69, **fit_kw) -> list[dict]:
+    """Per ogni parametro vero: genera dati, fitta con la stessa pipeline, confronta (brief sez. 9)."""
+    rows = []
+    for i, th in enumerate(truths):
+        tgt = synthetic_target(spec, th, gain, floor, n_segments, seed + i)
+        r = fit_group(spec, tgt, seed=seed + i, **fit_kw)
+        rows.append(dict(true_G=th["G"], est_G=r.theta["G"], true_drive=th["drive"], est_drive=r.theta["drive"],
+                         true_ts=th["time_scale"], est_ts=r.theta["time_scale"], loss=r.loss, gain=r.gain,
+                         floor_share=r.floor_share, stuck=r.stuck_at_penalty))
+    return rows
+
+
+def model_recovery(anatomy: Anatomy, truth: dict, true_model: str, fit_models=("wc", "jr"), gain: float = 1.0,
+                   floor: float = 0.0, n_segments: int | None = 200, seed: int = 69, spec_kw: dict | None = None,
+                   **fit_kw) -> dict:
+    """Genera dati da `true_model` (parametri `truth`) e li fitta con ogni modello in `fit_models`: se il modello
+    vero non ha loss minore, i due nodi non sono distinguibili con queste feature (brief sez. 9)."""
+    spec_kw = spec_kw or {}
+    gen = FitSpec(model=true_model, anatomy=anatomy, **spec_kw)
+    tgt = synthetic_target(gen, truth, gain, floor, n_segments, seed)
+    out = {}
+    for m in fit_models:
+        sp = FitSpec(model=m, anatomy=anatomy, **spec_kw)
+        out[m] = fit_group(sp, tgt, seed=seed, **fit_kw)
+    return out
+
+
+def split_half_subjects(n_subjects: int, n_rep: int, seed: int = 69) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Coppie (A, B) di indici di soggetti: n_rep divisioni casuali in due meta' (stesso seed -> stesse divisioni)."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(n_rep):
+        perm = rng.permutation(n_subjects)
+        h = n_subjects // 2
+        out.append((np.sort(perm[:h]), np.sort(perm[h:2 * h])))
+    return out
+
+
+def split_half_ceiling(subject_log_psd: np.ndarray, weights: np.ndarray, n_rep: int = 50, seed: int = 69) -> dict:
+    """Tetto/noise floor split-half dello spettro: errore pesato (stessa loss del fit) tra la media di gruppo della meta' A
+    e quella della meta' B. Nessun modello puo' fare meglio di questo ordine di grandezza su dati di gruppo.
+    subject_log_psd: (n_soggetti, n_f, n_ch)."""
+    w = weights / weights.sum()
+    losses = []
+    for A, B in split_half_subjects(subject_log_psd.shape[0], n_rep, seed):
+        d = subject_log_psd[A].mean(0) - subject_log_psd[B].mean(0)
+        losses.append(float((w[:, None] * d ** 2).sum() / d.shape[1]))
+    return dict(mean=float(np.mean(losses)), sd=float(np.std(losses)), losses=np.array(losses))
+
+
+def split_half_fit(spec: FitSpec, subject_log_psd: np.ndarray, n_rep: int = 1, seed: int = 69, **fit_kw) -> list[dict]:
+    """Fit su meta' A e valutazione su meta' B (stessi parametri, g e floor RIFITTATI su B? NO: tenuti da A).
+    Ritorna per ripetizione: loss su A, loss su B (con g e floor di A), loss A-vs-B dei dati (distanza di riferimento)."""
+    rows = []
+    w = spec.weights
+    for r, (A, B) in enumerate(split_half_subjects(subject_log_psd.shape[0], n_rep, seed)):
+        tA, tB = subject_log_psd[A].mean(0), subject_log_psd[B].mean(0)
+        fit = fit_group(spec, tA, seed=seed + r, **fit_kw)
+        if fit.stuck_at_penalty:
+            rows.append(dict(rep=r, loss_A=np.nan, loss_B=np.nan, data_AB=np.nan, stuck=True))
+            continue
+        lossB = float((w[:, None] * (fit.model_log_psd - tB) ** 2).sum() / tB.shape[1])
+        dAB = float((w[:, None] * (tA - tB) ** 2).sum() / tA.shape[1])
+        rows.append(dict(rep=r, loss_A=fit.loss, loss_B=lossB, data_AB=dAB, stuck=False, **fit.theta))
+    return rows

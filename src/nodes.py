@@ -174,9 +174,14 @@ class WilsonCowan(_Node):
     def noise_vector(self) -> np.ndarray:
         return np.array([self.sigma, 0.0])
 
-    def drift(self, y):
+    def coupling_output(self, y):
+        """Quantita' che il nodo INVIA agli altri (accoppiamento): WC -> E."""
+        return y[..., 0]
+
+    def drift(self, y, inp=0.0):
+        """`inp` = input di rete (G * somma pesata delle uscite ritardate dei vicini), sommato al drive P dentro la sigmoide di E."""
         E, I = y[..., 0], y[..., 1]
-        dE = self.time_scale / self.tau_e * (-E + wc_sigmoid(self.c_ee * E - self.c_ei * I + self.P, self.a_e, self.th_e))
+        dE = self.time_scale / self.tau_e * (-E + wc_sigmoid(self.c_ee * E - self.c_ei * I + self.P + inp, self.a_e, self.th_e))
         dI = self.time_scale / self.tau_i * (-I + wc_sigmoid(self.c_ie * E - self.c_ii * I + self.Q, self.a_i, self.th_i))
         return np.stack([dE, dI], axis=-1)
 
@@ -249,13 +254,18 @@ class JansenRit(_Node):
     @property
     def C4(self): return 0.25 * self.C
 
-    def drift(self, y):
+    def coupling_output(self, y):
+        """Quantita' che il nodo INVIA agli altri: JR -> tasso di scarica piramidale S(y1 - y2) (impulsi/s)."""
+        return self.S(y[..., 1] - y[..., 2])
+
+    def drift(self, y, inp=0.0):
+        """`inp` = input di rete (impulsi/s), sommato al drive p: entra nell'equazione di y4 come p stesso."""
         y0, y1, y2, y3, y4, y5 = (y[..., i] for i in range(6))
         k, A, B, a, b = self.time_scale, self.A, self.B, self.a, self.b
         d3 = A * a * self.S(y1 - y2) - 2 * a * y3 - a * a * y0
-        d4 = A * a * (self.p + self.C2 * self.S(self.C1 * y0)) - 2 * a * y4 - a * a * y1
+        d4 = A * a * (self.p + inp + self.C2 * self.S(self.C1 * y0)) - 2 * a * y4 - a * a * y1
         d5 = B * b * self.C4 * self.S(self.C3 * y0) - 2 * b * y5 - b * b * y2
-        return k * np.stack([y3, y4, y5, d3, d4, d5], axis=-1)
+        return np.asarray(k)[..., None] * np.stack([y3, y4, y5, d3, d4, d5], axis=-1)   # k scalare o per-regione (n,)
 
     def fixed_points(self) -> list[np.ndarray]:
         """Punti fisso: con y3=y4=y5=0 resta una sola equazione nell'incognita y0."""

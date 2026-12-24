@@ -1,0 +1,13 @@
+# Dipendenze per girare codice e test (senza GPU). Ambiente alternativo a envs/wholebrain.yml (conda), usato su Windows.
+#   python -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt     (Windows)
+#   python -m pytest -q                      tutti i test
+#   python -m pytest -q -m "not slow"        solo i test veloci
+numpy
+scipy
+pandas
+matplotlib
+pyyaml
+pytest
+mne        # solo per anatomia (leadfield), QC e lemon.py
+pybv       # solo per i test: scrive un file BrainVision sintetico
+# torch non serve: il baseline lineare non usa la GPU (vedi envs/wholebrain.yml per la build verificata sulla RTX 5080)
