@@ -35,7 +35,8 @@ def _finish(fig, path, title: str, caption: str, width: int = 150):
     fig.suptitle(title, x=0.01, ha="left", fontsize=13, fontweight="bold", y=0.995)
     fig.text(0.01, 0.005, "Come leggerla: " + "\n".join(textwrap.wrap(caption, width)), ha="left", va="bottom",
              fontsize=8.8, color=MUTED)
-    fig.tight_layout(rect=(0, 0.1, 1, 0.965))
+    n_lines = caption.count(" ") // 22 + 2
+    fig.tight_layout(rect=(0, min(0.30, 0.035 * n_lines + 0.04), 1, 0.965))
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, dpi=140, facecolor="white")
@@ -103,7 +104,7 @@ def fig_spectrum_fit(path, freqs, target_log, model_log, weights, ch_names=None,
     freqs = np.asarray(freqs)
     nf, nc = target_log.shape
     res = model_log - target_log
-    fig = plt.figure(figsize=(14, 6.2))
+    fig = plt.figure(figsize=(14, 7.4))
     gs = fig.add_gridspec(2, 3, height_ratios=[1.6, 1], width_ratios=[1.3, 1.3, 0.9], hspace=0.45, wspace=0.28)
     ax = fig.add_subplot(gs[0, :2])
     for c in range(nc):
@@ -164,7 +165,7 @@ def fig_exploration(path, explored: dict, theta: dict):
     """Allontanamento dal minimo: loss e frequenza del picco in funzione di ciascun parametro; limiti dove lo stato cambia."""
     keys = [k for k in ("G", "drive", "time_scale", "gamma") if k in explored]
     names = dict(G="G: forza dell'accoppiamento", drive="drive: spinta media in ingresso", time_scale="scala temporale (1 = costanti standard)", gamma="gamma: pendenza del gradiente")
-    fig, ax = plt.subplots(2, len(keys), figsize=(4.6 * len(keys), 7.2), squeeze=False)
+    fig, ax = plt.subplots(2, len(keys), figsize=(4.6 * len(keys), 8.4), squeeze=False)
     state_cols = {}
     palette = ["#2f7d5b", "#1f5fa6", "#c2410c", "#7b3fa0", "#b8860b", "#6b7785"]
     for j, k in enumerate(keys):
@@ -191,9 +192,9 @@ def fig_exploration(path, explored: dict, theta: dict):
                 ax[0, j].text(lim["value"], ax[0, j].get_ylim()[1], f" limite\n {lim['value']:.3g}", color="#b91c1c", fontsize=8, va="top")
         ax[0, j].set_title(names[k], fontsize=9.5); ax[0, j].set_ylabel("loss (errore del fit)" if j == 0 else "")
         ax[1, j].set_xlabel("valore del parametro"); ax[1, j].set_ylabel("picco dello spettro (Hz)" if j == 0 else "")
-        ax[0, j].set_yscale("symlog", linthresh=1e-4); _clean(ax[0, j]); _clean(ax[1, j])
+        ax[0, j].set_yscale("log"); _clean(ax[0, j]); _clean(ax[1, j])
     handles = [plt.Line2D([], [], marker="o", ls="", color=c, label=f"{s[0]}, picco in {s[1]}") for s, c in state_cols.items()]
-    fig.legend(handles=handles, loc="upper right", fontsize=8, frameon=False, ncol=1)
+    fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.16), fontsize=8, frameon=False, ncol=2)
     _finish(fig, path, "Quanto si puo' muovere ogni parametro prima che il modello cambi stato",
             "si parte dal minimo (linea tratteggiata nera) e ci si allontana passo passo, riottimizzando gli altri parametri a ogni passo. Il colore dei punti e' lo "
             "STATO del modello (regime + banda in cui cade il picco). Le righe rosse sono i limiti: il valore al quale lo stato cambia (per esempio la rete diventa instabile "

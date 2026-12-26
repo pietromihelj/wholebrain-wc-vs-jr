@@ -47,3 +47,5 @@
 - Committato (f6bc88c) e pushato su GitHub. Nessun fit su dati veri.
 - Decisioni APERTE per Pietro: (1) variabile EEG WC (E vs E-I) e tau_I/tau_E; (2) come accoppiare JR (S(y1-y2) in p, scelta mia) e confrontare G; (3) pesi in frequenza (proposta log_freq); (4) limiti dei parametri (proposte in `configs/models.yaml`); (5) soglie QC LEMON (canali: z>3, epoche p2p>150 uV; interpolare i canali anomali); (6) scala dei pesi del null geometrico; (7) soglia smorzamento per "risonanza rumorosa" (0,1).
 - Da fare quando ci sono i dati: `00_build_anatomy.py` + export ENIGMA per `data/external/`, QC su piu' soggetti, `load_subject_ec` su LEMON, centroidi sulla sfera per lo spin test, controllo che il formato di `gradient_fc1_dk68.csv` sia letto bene da `load_real_anatomy`.
+
+- REGOLA: run sintetici = solo verifica del codice, nessuna conclusione (tranne nodo singolo). I run `sint_wc68`/`sint_jr68` in results/runs non vanno interpretati.
