@@ -173,3 +173,53 @@ def group_log_psd(subjects: list[SubjectFeatures]) -> tuple[np.ndarray, np.ndarr
         if s.freqs.shape != f0.shape or not np.allclose(s.freqs, f0):
             raise ValueError(f"griglia di frequenze diversa per {s.subject}")
     return f0, np.stack([s.log_psd for s in subjects])
+
+
+# ----------------------------------------------------------------------------------------------
+# estrazione per gruppo (usata da scripts/05_extract_lemon_features.py)
+# ----------------------------------------------------------------------------------------------
+def features_on_grid(E_uv: np.ndarray, fs: float, grid_hz: np.ndarray, conn_band=(8.0, 13.0)) -> dict:
+    """Log-PSD per canale sui bin ESATTI della griglia (le epoche da 2 s danno bin ogni 0,5 Hz: gli interi ci sono) e
+    connettivita' immaginaria in banda, da epoche pulite (n_ep, n_ch, n_samp) in uV. Nessuna interpolazione."""
+    from . import connectivity, features
+    f, p = features.epochs_psd(E_uv, fs)
+    idx = np.array([int(np.argmin(np.abs(f - g))) for g in grid_hz])
+    if not np.allclose(f[idx], grid_hz):
+        raise ValueError("la griglia richiesta non coincide con i bin di frequenza delle epoche")
+    fc, S = features.epochs_cross_spectrum(E_uv, fs)
+    return dict(log_psd=np.log(p[idx]), imcoh=connectivity.imag_coherence_band(S, fc, conn_band))
+
+
+def extract_group_features(subject_dirs: list, grid_hz: np.ndarray, fs_target: float = FS_TARGET, min_epochs: int = 30,
+                           verbose: bool = True, **load_kw) -> dict:
+    """Per ogni soggetto: preprocessing EC (`load_subject_ec`) -> feature. Scarta i soggetti con meno di `min_epochs` epoche
+    buone (PROPOSTA). Ritorna dict con log_psd (S, F, C), imcoh (S, C, C), freqs, subjects, ch_names, n_epochs, bad,
+    skipped (lista di (soggetto, motivo)). Un soggetto che da' errore e' registrato e saltato, non ferma il gruppo."""
+    out = dict(log_psd=[], imcoh=[], subjects=[], n_epochs=[], bad=[], skipped=[])
+    ch_names = None
+    for d in subject_dirs:
+        d = Path(d)
+        try:
+            r = load_subject_ec(d, fs_target=fs_target, **load_kw)
+        except Exception as e:                                   # noqa: BLE001 - un soggetto rotto non ferma il gruppo
+            out["skipped"].append((d.name, f"errore: {type(e).__name__}: {e}"))
+            continue
+        if r["n_kept"] < min_epochs:
+            out["skipped"].append((d.name, f"solo {r['n_kept']} epoche buone su {r['n_total']}"))
+            continue
+        if ch_names is None:
+            ch_names = r["ch_names"]
+        elif r["ch_names"] != ch_names:
+            out["skipped"].append((d.name, "lista canali diversa"))
+            continue
+        ft = features_on_grid(r["E"], r["fs"], grid_hz)
+        out["log_psd"].append(ft["log_psd"]); out["imcoh"].append(ft["imcoh"])
+        out["subjects"].append(d.name); out["n_epochs"].append(r["n_kept"]); out["bad"].append(",".join(r["bad"]))
+        if verbose:
+            print(f"{d.name}: {r['n_kept']}/{r['n_total']} epoche, canali interpolati: {r['bad'] or 'nessuno'}", flush=True)
+    if not out["subjects"]:
+        raise RuntimeError("nessun soggetto utilizzabile")
+    for k in ("log_psd", "imcoh", "n_epochs"):
+        out[k] = np.asarray(out[k])
+    out.update(freqs=np.asarray(grid_hz, float), ch_names=ch_names)
+    return out

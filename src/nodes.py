@@ -165,11 +165,16 @@ class WilsonCowan(_Node):
     Q: float = 0.0
     sigma: float = 0.0
     time_scale: float = 1.0
+    observe: str = "E"            # variabile EEG: "E" oppure "E-I" (non equivalenti, brief 5.1: sensibilita' su entrambe)
     n_state = 2
 
     @property
     def readout(self) -> np.ndarray:
-        return np.array([1.0, 0.0])           # E
+        if self.observe == "E":
+            return np.array([1.0, 0.0])
+        if self.observe == "E-I":
+            return np.array([1.0, -1.0])
+        raise ValueError(f"observe sconosciuto: {self.observe!r} (atteso 'E' o 'E-I')")
 
     def noise_vector(self) -> np.ndarray:
         return np.array([self.sigma, 0.0])

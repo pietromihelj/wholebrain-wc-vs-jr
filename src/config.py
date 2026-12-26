@@ -30,13 +30,14 @@ def fitspec_from_config(model: str, anatomy: Anatomy, cfg: dict | None = None, v
     `over` sovrascrive qualunque campo di FitSpec (null: connectome=..., delays_D=..., delay_scale=...)."""
     cfg = cfg or load_configs()
     m, base, fit = cfg["models"][model], cfg["base"], cfg["models"]["fit"]
-    bounds = {k: tuple(v) for k, v in m["bounds"].items()}
+    preset = over.pop("bounds_preset", "wide")
+    bounds = {k: tuple(v) for k, v in (m["wide_bounds"] if preset == "wide" else m["bounds"]).items()}
     if variant:
         bounds.update({k: tuple(v) for k, v in m["variants"][variant].items()})
     lo, hi = fit["band_hz"]
     freqs = np.arange(lo, hi + 1e-9, fit["freq_step_hz"])
     kw = dict(model=model, anatomy=anatomy, v=float(base["anatomy"]["conduction_velocity_m_s"]),
               normalization=base["anatomy"]["connectome"]["normalization"], freqs=freqs,
-              weight_scheme=fit["weights"], bounds=bounds, node_kw=dict(m["node"]), sigma=float(fit["sigma_dynamic"]))
+              weight_scheme=fit["weights"], bounds=bounds, bounds_preset=preset, node_kw=dict(m["node"]), sigma=float(fit["sigma_dynamic"]))
     kw.update(over)
     return FitSpec(**kw)

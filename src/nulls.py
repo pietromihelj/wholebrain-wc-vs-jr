@@ -96,6 +96,21 @@ def geometric_connectome(D: np.ndarray, lam: float, density: float | None = None
     return W
 
 
+def geometric_connectome_matched(C: np.ndarray, D: np.ndarray) -> np.ndarray:
+    """Null geometrico "alla stessa scala": STESSO numero di archi e STESSI valori dei pesi del connettoma vero
+    (quindi stessa distribuzione compressa, stessa sparsita'), ma assegnati agli archi solo in base alla distanza: i pesi piu'
+    grandi vanno alle coppie piu' vicine (rango). Toglie la tractografia, tiene la geometria, e confronta alla pari
+    (a differenza di exp(-d/lambda), i cui pesi hanno un'altra scala). Complementare a `geometric_connectome`."""
+    iu = np.triu_indices_from(C, 1)
+    w = np.sort(C[iu][C[iu] > 0])[::-1]                       # pesi veri, dal piu' forte
+    k = w.size
+    d = D[iu]
+    order = np.argsort(d, kind="stable")[:k]                  # le k coppie piu' vicine
+    out = np.zeros_like(C, dtype=float)
+    out[iu[0][order], iu[1][order]] = w
+    return out + out.T
+
+
 def estimate_lambda(C: np.ndarray, D: np.ndarray) -> float:
     """lambda del miglior decadimento esponenziale dei pesi PRESENTI con la distanza: regressione di log(w) su d.
     ATTENZIONE: i pesi ENIGMA sono gia' log-trasformati (base non dichiarata): questa e' solo una stima indicativa."""

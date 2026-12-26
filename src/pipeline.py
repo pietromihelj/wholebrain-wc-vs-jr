@@ -1,0 +1,209 @@
+"""Orchestrazione di un'analisi completa: dati (veri o sintetici) -> fit -> connettivita' -> esplorazione dal minimo -> null.
+
+Contiene la logica di `scripts/06_fit_baseline.py` (gli script restano sottili e questo e' testabile).
+Un "run" e' una cartella `results/runs/<nome>/` con `summary.json` (numeri e tabelle) e `arrays.npz` (matrici);
+`scripts/07_make_figures.py` rilegge il run e disegna le figure.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+
+from . import connectivity, exploration, features, fitting, nulls, observation
+from .fitting import FitSpec, fit_group
+from .simulate import simulate_network
+from .synthetic import Anatomy
+
+ALPHA = (8.0, 13.0)
+DEFAULT_TRUTH = {"wc": dict(G=0.05, drive=1.8, time_scale=0.3, sigma_sim=2e-3),
+                 "jr": dict(G=5.0, drive=400.0, time_scale=0.9, sigma_sim=0.5)}
+
+
+# ----------------------------------------------------------------------------------------------
+# dati
+# ----------------------------------------------------------------------------------------------
+def synthetic_recording(anatomy: Anatomy, model: str, truth: dict, freqs: np.ndarray, T: float = 120.0, floor: float = 0.0,
+                        seed: int = 69, node_kw: dict | None = None, dt: float = 5e-4) -> dict:
+    """"EEG finto" generato dalla simulazione NON lineare (indipendente dalla formula lineare del fit), cosi' il fit lineare
+    e' messo alla prova su dati che non ha prodotto lui. Ritorna log-spettro (n_f, n_ch) sulla griglia del fit, connettivita'
+    immaginaria in alfa, e le stesse due misure sulle due meta' temporali (per il tetto di rumore).
+    Il rumore di osservazione bianco ha densita' unilaterale `floor` (unita' del segnale)."""
+    spec = FitSpec(model=model, anatomy=anatomy, freqs=freqs, node_kw=node_kw or {})
+    net = spec.make_network(truth["G"], truth["drive"], truth["time_scale"])
+    net.sigma = truth["sigma_sim"]
+    res = simulate_network(net, T=T, dt=dt, burn=3.0, decim=2, seed=seed)
+    fs = res["fs"]
+    eeg = anatomy.L @ res["x"]
+    if floor > 0:
+        rng = np.random.default_rng(seed + 1)
+        eeg = eeg + rng.normal(scale=np.sqrt(floor * fs / 2.0), size=eeg.shape)
+        eeg = eeg - eeg.mean(axis=0, keepdims=True)                      # riferimento medio
+    nper = int(4 * fs)
+
+    def feats(x):
+        f, lp = features.log_psd(x, fs, nper, band=(freqs[0], freqs[-1]))
+        tgt = np.stack([np.interp(freqs, f, lp[:, c]) for c in range(lp.shape[1])], axis=1)
+        fc, S = features.cross_spectrum(x, fs, nper)
+        return tgt, connectivity.imag_coherence_band(S, fc, ALPHA)
+
+    tgt, conn = feats(eeg)
+    h = eeg.shape[1] // 2
+    tA, cA = feats(eeg[:, :h])
+    tB, cB = feats(eeg[:, h:])
+    w = features.fit_weights(freqs)
+    d = tA - tB
+    return dict(target_log=tgt, conn_data=conn, fs=fs, truth=truth,
+                spectrum_ceiling_loss=float((w[:, None] * d ** 2).sum() / d.shape[1]),
+                conn_ceiling=connectivity.topography_similarity(cA, cB)["pearson"])
+
+
+def group_from_features(npz_path: str | Path, n_rep: int = 50, seed: int = 69) -> dict:
+    """Bersaglio di gruppo da `data/processed/lemon_ec_features.npz` (prodotto da 05_extract_lemon_features.py):
+    media di gruppo del log-spettro e della connettivita', e tetti split-half di entrambi."""
+    z = np.load(npz_path, allow_pickle=True)
+    lp, ic, freqs = z["log_psd"], z["imcoh"], z["freqs"]
+    w = features.fit_weights(freqs)
+    ceil = fitting.split_half_ceiling(lp, w, n_rep, seed)
+    return dict(target_log=lp.mean(0), conn_data=ic.mean(0), freqs=freqs, ch_names=list(z["ch_names"]),
+                subject_log_psd=lp, per_subject_conn=ic, spectrum_ceiling=ceil, spectrum_ceiling_loss=ceil["mean"],
+                conn_ceiling=connectivity.split_half_reproducibility(ic, n_rep, seed)["mean"])
+
+
+# ----------------------------------------------------------------------------------------------
+# fit e controlli
+# ----------------------------------------------------------------------------------------------
+def null_specs(spec: FitSpec, seed: int = 69) -> dict[str, FitSpec]:
+    """Le versioni del modello con UN ingrediente tolto/rimescolato (stesso budget di fit, stessa normalizzazione)."""
+    an = spec.anatomy
+    C = an.C if spec.connectome is None else spec.connectome
+    try:
+        lam = nulls.estimate_lambda(C, an.D)
+    except ValueError:
+        lam = float(np.median(an.D[C > 0]))
+    density = float((C > 0).sum() / C.size)
+
+    def v(**kw):
+        return replace(spec, **kw)
+
+    return {
+        "modello completo": spec,
+        "connettoma rimescolato": v(connectome=nulls.shuffled_connectome(C, an.D, seed=seed)),
+        "geometrico (stessa scala dei pesi)": v(connectome=nulls.geometric_connectome_matched(C, an.D)),
+        "geometrico exp(-d/lambda)": v(connectome=nulls.geometric_connectome(an.D, lam, density=density)),
+        "G = 0 (senza connessioni)": v(bounds={**spec.bounds, "G": (0.0, 1e-9)}),
+        "ritardi rimescolati": v(delays_D=nulls.shuffled_delays(an.D, seed)),
+        "ritardi uniformi": v(delays_D=nulls.uniform_delays(an.D)),
+        "nessun ritardo": v(delay_scale=0.0),
+    }
+
+
+def model_connectivity_of(spec: FitSpec, theta: dict, gain: float, floor: float, band=ALPHA) -> np.ndarray | None:
+    net = spec.make_network(theta["G"], theta["drive"], theta["time_scale"], theta.get("gamma", 0.0))
+    try:
+        net.fixed_point()
+    except RuntimeError:
+        return None
+    return connectivity.model_connectivity(net, spec.anatomy.L, gain, floor, band)
+
+
+def analyse(spec: FitSpec, data: dict, workers: int = 1, maxiter: int = 40, popsize: int = 10, seed: int = 69, scan: int = 16,
+            do_explore: bool = True, do_nulls: bool = True, explore_kw: dict | None = None, verbose: bool = True,
+            checkpoint=None) -> dict:
+    """Fit di gruppo + connettivita' predetta + esplorazione + null. Ritorna dict serializzabile (arrays in `arrays`).
+    `checkpoint(result, stage)` e' chiamato dopo OGNI passo (fit, esplorazione, ogni singolo null) con il risultato parziale:
+    se il processo viene interrotto non si perde il lavoro gia' fatto (`summary["stage"]` dice a che punto era)."""
+    log = (lambda *a: print(*a, flush=True)) if verbose else (lambda *a: None)
+    tgt, conn = data["target_log"], data["conn_data"]
+    log("fit...")
+    fit = fit_group(spec, tgt, seed=seed, maxiter=maxiter, popsize=popsize, workers=workers,
+                    scan_time_scale=scan if spec.bounds_preset == "wide" else 0)
+    out: dict = dict(model=spec.model, observe=spec.node_kw.get("observe", "E" if spec.model == "wc" else "y1-y2"),
+                     bounds_preset=spec.bounds_preset, weights=spec.weight_scheme, v=spec.v, n_regions=spec.anatomy.n,
+                     n_channels=spec.n_ch, seed=seed, stuck_at_penalty=fit.stuck_at_penalty,
+                     spectrum_ceiling_loss=data.get("spectrum_ceiling_loss"), conn_ceiling=data.get("conn_ceiling"))
+    arrays = dict(freqs=spec.freqs, target_log=tgt, conn_data=conn, weights=spec.weights)
+    if fit.stuck_at_penalty:
+        out["error"] = "nessuna soluzione stabile trovata"
+        return dict(summary=out, arrays=arrays)
+    out.update(theta=fit.theta, loss=fit.loss, gain=fit.gain, floor=fit.floor, floor_share=fit.floor_share, n_eval=fit.n_eval,
+               description=exploration.describe_solution(spec, fit.theta))
+    arrays["model_log"] = fit.model_log_psd
+    cm = model_connectivity_of(spec, fit.theta, fit.gain, fit.floor)
+    arrays["conn_model"] = cm
+    out["connectivity"] = connectivity.topography_similarity(conn, cm)
+    log(f"loss {fit.loss:.4g}, connettivita' r={out['connectivity']['pearson']:.3f}")
+    out["stage"] = "fit"
+    if checkpoint:
+        checkpoint(dict(summary=out, arrays=arrays), "fit")
+    if do_explore:
+        log("esplorazione dal minimo...")
+        ex = exploration.explore_from_minimum(spec, tgt, fit, workers=workers, **(explore_kw or {}))
+        out["limits"] = exploration.limits_table(ex)
+        out["explored"] = {k: {str(d): dict(rows=o["rows"], limit=o["limit"]) for d, o in dd.items()} for k, dd in ex.items()}
+        out["stage"] = "esplorazione"
+        if checkpoint:
+            checkpoint(dict(summary=out, arrays=arrays), "esplorazione")
+    if do_nulls:
+        log("null...")
+        rows = []
+        out["nulls"] = rows                              # si riempie passo passo (salvataggi parziali)
+        for name, sp in null_specs(spec, seed).items():
+            f = fit if name == "modello completo" else fit_group(
+                sp, tgt, seed=seed, maxiter=maxiter, popsize=popsize, workers=workers, scan_time_scale=scan if spec.bounds_preset == "wide" else 0,
+                x0=np.array([fit.theta["G"], fit.theta["drive"], fit.theta["time_scale"]]))
+            if f.stuck_at_penalty:
+                rows.append(dict(nome=name, loss=float("nan"), conn_pearson=float("nan"), nota="nessuna soluzione stabile"))
+                continue
+            c = model_connectivity_of(sp, f.theta, f.gain, f.floor)
+            r = connectivity.topography_similarity(conn, c)["pearson"] if c is not None and np.ptp(c) > 0 else float("nan")
+            rows.append(dict(nome=name, loss=f.loss, conn_pearson=r, G=f.theta["G"], drive=f.theta["drive"], time_scale=f.theta["time_scale"]))
+            log(f"  {name}: loss {f.loss:.4g}, conn r={r:.3f}")
+            out["stage"] = f"null: {name}"
+            if checkpoint:
+                checkpoint(dict(summary=out, arrays=arrays), name)
+    out["stage"] = "completato"
+    if checkpoint:
+        checkpoint(dict(summary=out, arrays=arrays), "completato")
+    return dict(summary=out, arrays=arrays)
+
+
+# ----------------------------------------------------------------------------------------------
+# salvataggio
+# ----------------------------------------------------------------------------------------------
+def _json_default(o):
+    if isinstance(o, (np.floating,)):
+        return float(o)
+    if isinstance(o, (np.integer,)):
+        return int(o)
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    if isinstance(o, (np.bool_,)):
+        return bool(o)
+    raise TypeError(type(o))
+
+
+def save_run(run_dir: str | Path, result: dict, extra: dict | None = None) -> Path:
+    run_dir = Path(run_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    summary = dict(result["summary"], **(extra or {}))
+    (run_dir / "summary.json").write_text(json.dumps(summary, indent=1, default=_json_default, ensure_ascii=False), encoding="utf-8")
+    np.savez(run_dir / "arrays.npz", **{k: v for k, v in result["arrays"].items() if v is not None})
+    return run_dir
+
+
+def load_run(run_dir: str | Path) -> tuple[dict, dict]:
+    run_dir = Path(run_dir)
+    s = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+    z = np.load(run_dir / "arrays.npz", allow_pickle=True)
+    return s, {k: z[k] for k in z.files}
+
+
+def explored_from_summary(summary: dict) -> dict:
+    """Ricostruisce la struttura {param: {+1/-1: {rows, limit}}} (le chiavi JSON sono stringhe)."""
+    out = {}
+    for k, dd in summary.get("explored", {}).items():
+        out[k] = {int(d): dict(rows=[dict(r, state=tuple(r["state"])) for r in o["rows"]], limit=o["limit"]) for d, o in dd.items()}
+    return out

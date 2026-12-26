@@ -18,6 +18,7 @@ FREQS = np.arange(2.0, 30.1, 1.0)
 
 def _spec(model, seed=5, **kw):
     an = synthetic_anatomy(n=8, n_channels=6, seed=seed)
+    kw.setdefault("bounds_preset", "proposed")
     return FitSpec(model=model, anatomy=an, freqs=FREQS, **kw)
 
 
@@ -30,10 +31,10 @@ def test_noiseless_recovery_of_dynamic_and_observation_parameters(model):
     x0 = np.array([t["G"], t["drive"], t["time_scale"]]) * 1.15
     r = fit_group(sp, tgt, maxiter=25, popsize=6, x0=x0)
     assert not r.stuck_at_penalty and r.loss < 1e-6
-    assert r.theta["G"] == pytest.approx(t["G"], rel=0.03)
-    assert r.theta["drive"] == pytest.approx(t["drive"], rel=0.03)
-    assert r.theta["time_scale"] == pytest.approx(t["time_scale"], rel=0.03)
-    assert r.gain == pytest.approx(1.7, rel=0.03)
+    assert r.theta["G"] == pytest.approx(t["G"], rel=1e-3)
+    assert r.theta["drive"] == pytest.approx(t["drive"], rel=1e-3)
+    assert r.theta["time_scale"] == pytest.approx(t["time_scale"], rel=1e-3)
+    assert r.gain == pytest.approx(1.7, rel=1e-3)
     assert r.regime.stable
 
 
@@ -71,7 +72,7 @@ def test_model_recovery_distinguishes_when_nodes_differ():
     """Dati da JR fittati con WC e con JR: JR deve fittare (molto) meglio. Se non fosse cosi', non distinguibili."""
     an = synthetic_anatomy(n=8, n_channels=6, seed=5)
     out = fitting.model_recovery(an, TRUTH["jr"], "jr", n_segments=None, maxiter=15, popsize=6,
-                                 spec_kw=dict(freqs=FREQS))
+                                 spec_kw=dict(freqs=FREQS, bounds_preset="proposed"))
     assert out["jr"].loss < 1e-6
     assert out["wc"].loss > 100 * max(out["jr"].loss, 1e-9)
 
@@ -93,24 +94,24 @@ def test_null_connectome_and_delay_specs_run_through_the_same_pipeline():
     t = TRUTH["wc"]
     Cs = nulls.shuffled_connectome(an.C, an.D, seed=1)
     for kw in (dict(connectome=Cs), dict(delays_D=nulls.shuffled_delays(an.D, 1)), dict(delay_scale=0.0)):
-        sp = FitSpec(model="wc", anatomy=an, freqs=FREQS, **kw)
+        sp = FitSpec(model="wc", anatomy=an, freqs=FREQS, bounds_preset="proposed", **kw)
         p, net = fitting.predict_psd_dyn(sp, t["G"], t["drive"], t["time_scale"])
         assert p is not None and np.isfinite(p).all()
     # il connettoma null e' normalizzato con lo stesso metodo: forza media in ingresso = 1
-    sp = FitSpec(model="wc", anatomy=an, freqs=FREQS, connectome=Cs)
+    sp = FitSpec(model="wc", anatomy=an, freqs=FREQS, connectome=Cs, bounds_preset="proposed")
     assert np.isclose(sp.Cn.sum(1).mean(), 1.0)
 
 
 def test_gradient_fit_recovers_gamma():
     an = synthetic_anatomy(n=8, n_channels=6, seed=5)
-    sp = FitSpec(model="wc", anatomy=an, freqs=FREQS, fit_gamma=True)
+    sp = FitSpec(model="wc", anatomy=an, freqs=FREQS, fit_gamma=True, bounds_preset="proposed")
     t = dict(TRUTH["wc"], gamma=0.15)
     tgt = synthetic_target(sp, t, gain=1.0, floor=0.0)
     r = fit_group(sp, tgt, maxiter=25, popsize=6, x0=np.array([0.15, 1.8, 0.3, 0.1]))
     assert r.loss < 1e-6 and r.theta["gamma"] == pytest.approx(0.15, abs=0.02)
     # gamma = 0 deve dare lo stesso della baseline
     p0, _ = fitting.predict_psd_dyn(sp, 0.15, 1.8, 0.3, gamma=0.0)
-    sp_b = FitSpec(model="wc", anatomy=an, freqs=FREQS)
+    sp_b = FitSpec(model="wc", anatomy=an, freqs=FREQS, bounds_preset="proposed")
     pb, _ = fitting.predict_psd_dyn(sp_b, 0.15, 1.8, 0.3)
     assert np.allclose(p0, pb)
 
@@ -163,8 +164,10 @@ def test_config_roundtrip_matches_code_defaults():
     for model in ("wc", "jr"):
         sp = config.fitspec_from_config(model, an)
         assert sp.v == 5.0 and sp.normalization == "mean_strength" and sp.weight_scheme == "log_freq"
-        d = fitting.default_bounds(model)
-        assert {k: tuple(v) for k, v in d.items()} == sp.bounds
+        assert {k: tuple(v) for k, v in fitting.wide_bounds(model).items()} == sp.bounds     # default: limiti larghi
+        assert sp.bounds_preset == "wide"
+        sp2 = config.fitspec_from_config(model, an, bounds_preset="proposed")
+        assert {k: tuple(v) for k, v in fitting.default_bounds(model).items()} == sp2.bounds
         assert sp.freqs[0] == 2.0 and sp.freqs[-1] == 30.0
         # i parametri del nodo dal yaml sono quelli di default del codice (stessa rete -> stesso spettro)
         net = sp.make_network(0.1 if model == "wc" else 5.0, 1.8 if model == "wc" else 400.0, 0.5)

@@ -12,6 +12,7 @@ LEMON (media di gruppo), da un EEG sintetico (parameter/model recovery) o da una
 """
 from __future__ import annotations
 
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -35,8 +36,9 @@ class FitSpec:
     v: float = 5.0                               # m/s (deciso 2026-12-24)
     normalization: str = "mean_strength"         # deciso 2026-12-24
     freqs: np.ndarray = field(default_factory=lambda: np.arange(2.0, 30.01, 1.0))
-    weight_scheme: str = "log_freq"              # PROPOSTA, da confermare (features.fit_weights)
-    bounds: dict = field(default_factory=dict)   # {"G": (lo, hi), "drive": (lo, hi), "time_scale": (lo, hi)}
+    weight_scheme: str = "log_freq"              # DECISO da Pietro (2026-12-26): w ~ 1/f
+    bounds: dict = field(default_factory=dict)   # override: {"G": (lo, hi), "drive": (lo, hi), "time_scale": (lo, hi)}
+    bounds_preset: str = "wide"                  # "wide" (default, scelta di Pietro) | "proposed" (dai regimi del nodo singolo)
     with_floor: bool = True
     node_kw: dict = field(default_factory=dict)
     fit_gamma: bool = False                      # Milestone 7: gradiente su time_scale
@@ -64,6 +66,17 @@ class FitSpec:
                        sigma=self.sigma, node_kw=self.node_kw, delay_scale=self.delay_scale)
 
 
+def wide_bounds(model: str) -> dict:
+    """Limiti LARGHI: solo positivita' e un tetto lontano (scelta di Pietro, 2026-12-26: prima si fitta quasi senza limiti,
+    poi si guarda se la soluzione e' biologicamente sensata). Il vincolo di stabilita' resta (la formula lineare non vale
+    oltre Hopf). Non e' "nessun limite": DE ha bisogno di un intervallo finito."""
+    if model == "wc":
+        return {"G": (0.0, 20.0), "drive": (0.0, 12.0), "time_scale": (0.02, 5.0)}
+    if model == "jr":
+        return {"G": (0.0, 2000.0), "drive": (0.0, 1000.0), "time_scale": (0.1, 4.0)}
+    raise ValueError(model)
+
+
 def default_bounds(model: str) -> dict:
     """PROPOSTE di limiti (NON decisi da Pietro). Derivate dai regimi del nodo singolo (memory/teorica.md):
     WC: drive P in (1.3, 4.9) = fuoco stabile prima di Hopf (4.97); time_scale 0.1-2 copre "lento" (0.14-0.43) e
@@ -85,7 +98,10 @@ def predict_psd_dyn(spec: FitSpec, G: float, drive: float, time_scale: float, ga
         return None, None
     if not iso_ok:
         return None, None
-    nz = dg.nyquist_unstable_count(net, y)
+    try:
+        nz = dg.nyquist_unstable_count(net, y)
+    except RuntimeError:                      # parametri estremi: criterio non applicabile -> trattati come non validi
+        return None, None
     if nz != 0:
         return None, None
     S_x = regional_cross_spectrum(net, spec.freqs, y)
@@ -124,27 +140,86 @@ class FitResult:
     stuck_at_penalty: bool
 
 
-def fit_group(spec: FitSpec, target_log: np.ndarray, seed: int = 69, maxiter: int = 40, popsize: int = 10,
-              polish: bool = True, x0: np.ndarray | None = None) -> FitResult:
-    """Fit globale (differential evolution, derivate non necessarie: la loss ha scalini di stabilita') + rifinitura locale.
-    Con `x0` aggiunge un punto di partenza alla popolazione iniziale (utile nei test di recovery)."""
-    b = {**default_bounds(spec.model), **spec.bounds}
-    bounds = [b["G"], b["drive"], b["time_scale"]] + ([spec.gamma_bounds] if spec.fit_gamma else [])
-    counter = {"n": 0}
+def spec_bounds(spec: FitSpec) -> list:
+    """Lista dei limiti [G, drive, time_scale(, gamma)] secondo `bounds_preset` ed eventuali override in `spec.bounds`."""
+    base = wide_bounds(spec.model) if spec.bounds_preset == "wide" else default_bounds(spec.model)
+    b = {**base, **spec.bounds}
+    return [b["G"], b["drive"], b["time_scale"]] + ([spec.gamma_bounds] if spec.fit_gamma else [])
 
-    def f(th):
-        counter["n"] += 1
-        return loss_theta(th, spec, target_log)
+
+class _Loss:
+    """Loss come oggetto richiamabile SERIALIZZABILE (serve a `differential_evolution(workers=...)` su Windows,
+    dove i processi figli ricevono la funzione via pickle: una funzione locale non si puo' serializzare)."""
+
+    def __init__(self, spec: FitSpec, target_log: np.ndarray):
+        self.spec, self.target = spec, target_log
+
+    def __call__(self, th):
+        return loss_theta(th, self.spec, self.target)
+
+
+def fit_group(spec: FitSpec, target_log: np.ndarray, seed: int = 69, maxiter: int = 40, popsize: int = 10,
+              polish: bool = True, x0: np.ndarray | None = None, workers: int = 1, n_init_samples: int = 0,
+              scan_time_scale: int = 0) -> FitResult:
+    """Fit globale (differential evolution, derivate non necessarie: la loss ha scalini di stabilita') + rifinitura locale.
+    Con `x0` aggiunge un punto di partenza alla popolazione iniziale (utile nei test di recovery).
+    `workers` > 1 (o -1 = tutti i core) valuta la popolazione in parallelo (aggiornamento "deferred": la traiettoria
+    dell'ottimizzazione e' diversa da quella seriale, il minimo cercato e' lo stesso). Chiamare da `if __name__ == "__main__"`.
+    `n_init_samples` > 0: con limiti larghi quasi tutto lo spazio e' instabile (loss = penalita' piatta, la DE non ha
+    gradiente da seguire); si campionano `n_init_samples` punti (Sobol) nel box, si valutano (in parallelo) e la popolazione
+    iniziale e' fatta dei migliori. Consigliato (es. 300) con `bounds_preset="wide"`.
+    `scan_time_scale` > 0: scansione della scala temporale su `scan_time_scale` valori log-spaziati; per ciascuno si ottimizzano
+    G e drive (2D, budget piccolo, in parallelo) e i migliori diventano la popolazione iniziale. La scala temporale e' il
+    parametro che sposta la frequenza di risonanza: scandirla evita le valli profonde ma sbagliate (osservato: WC con limiti
+    larghi si bloccava a time_scale ~3 con loss 3, lontano dalla soluzione vera)."""
+    bounds = spec_bounds(spec)
+    f = _Loss(spec, target_log)
 
     init = "sobol"
-    if x0 is not None:
+    lo, hi = np.array(bounds).T
+    n_pop = popsize * len(bounds)
+    if n_init_samples > 0:
+        from scipy.stats import qmc
+        U = qmc.Sobol(len(bounds), seed=seed, scramble=True).random(n_init_samples)
+        X = lo + (hi - lo) * U
+        log_dim = (lo > 0) & (hi / np.where(lo > 0, lo, 1) > 20)             # dimensioni a scala larga (time_scale): log-uniformi
+        X[:, log_dim] = np.exp(np.log(lo[log_dim]) + (np.log(hi[log_dim]) - np.log(lo[log_dim])) * U[:, log_dim])
+        vals = np.array(parallel_map(f, list(X), workers))
+        order = np.argsort(vals)
+        # rifinitura locale dei migliori candidati (la DE da sola resta intrappolata in valli profonde ma sbagliate)
+        n_top = min(8, int((vals < PENALTY).sum()))
+        if n_top > 0:
+            top = [(f, X[i], bounds) for i in order[:n_top]]
+            for i, (xx, ff) in zip(order[:n_top], parallel_map(_polish_one, top, workers)):
+                X[i], vals[i] = xx, ff
+            order = np.argsort(vals)
+        pop = X[order[:n_pop]]
+        if pop.shape[0] < n_pop:
+            pop = np.vstack([pop, lo + (hi - lo) * np.random.default_rng(seed).random((n_pop - pop.shape[0], len(bounds)))])
+        if x0 is not None:
+            pop[0] = np.clip(x0, lo, hi)
+        init = pop
+    elif scan_time_scale > 0:
+        ks = np.exp(np.linspace(np.log(lo[2]), np.log(hi[2]), scan_time_scale))
+        jobs = [(spec, target_log, float(k), seed + i, bounds) for i, k in enumerate(ks)]
+        res_k = parallel_map(_fit_fixed_k, jobs, workers)
+        res_k = sorted(res_k, key=lambda t: t[1])
+        pop = np.array([r[0] for r in res_k])
         rng = np.random.default_rng(seed)
-        lo, hi = np.array(bounds).T
-        pop = lo + (hi - lo) * rng.random((popsize * len(bounds), len(bounds)))
+        if pop.shape[0] < n_pop:
+            pop = np.vstack([pop, lo + (hi - lo) * rng.random((n_pop - pop.shape[0], len(bounds)))])
+        pop = pop[:n_pop]
+        if x0 is not None:
+            pop[-1] = np.clip(x0, lo, hi)
+        init = pop
+    elif x0 is not None:
+        rng = np.random.default_rng(seed)
+        pop = lo + (hi - lo) * rng.random((n_pop, len(bounds)))
         pop[0] = np.clip(x0, lo, hi)
         init = pop
-    res = differential_evolution(f, bounds, seed=seed, maxiter=maxiter, popsize=popsize, tol=1e-8,
-                                 polish=False, init=init, updating="immediate")
+    par = workers not in (0, 1)
+    res = differential_evolution(f, bounds, seed=seed, maxiter=maxiter, popsize=popsize, tol=1e-8, polish=False,
+                                 init=init, updating="deferred" if par else "immediate", workers=workers if par else 1)
     x, fx = res.x, res.fun
     if polish and fx < PENALTY:
         for _ in range(3):                                   # riavvii: Nelder-Mead si ferma facilmente su valli strette
@@ -158,12 +233,12 @@ def fit_group(spec: FitSpec, target_log: np.ndarray, seed: int = 69, maxiter: in
     p, net = predict_psd_dyn(spec, G, drive, ts, gamma)
     if p is None:
         return FitResult(dict(G=G, drive=drive, time_scale=ts, gamma=gamma), float(fx), np.nan, np.nan, np.nan,
-                         None, np.full_like(target_log, np.nan), counter["n"], True)
+                         None, np.full_like(target_log, np.nan), res.nfev, True)
     inner = observation.fit_gain_floor(p, target_log, spec.weights, spec.n_ch, spec.with_floor)
     model_log = np.log(inner["gain"] ** 2 * p + inner["floor"] * (1 - 1 / spec.n_ch))
     return FitResult(dict(G=G, drive=drive, time_scale=ts, gamma=gamma), float(inner["loss"]), inner["gain"],
                      inner["floor"], inner["floor_share"], dg.classify_regime(net, spec.freqs), model_log,
-                     counter["n"], False)
+                     res.nfev, False)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -250,3 +325,42 @@ def split_half_fit(spec: FitSpec, subject_log_psd: np.ndarray, n_rep: int = 1, s
         dAB = float((w[:, None] * (tA - tB) ** 2).sum() / tA.shape[1])
         rows.append(dict(rep=r, loss_A=fit.loss, loss_B=lossB, data_AB=dAB, stuck=False, **fit.theta))
     return rows
+
+
+class _LossFixedK:
+    """Loss con la scala temporale fissata: variabili (G, drive[, gamma])."""
+
+    def __init__(self, spec, target, k):
+        self.spec, self.target, self.k = spec, target, k
+
+    def __call__(self, z):
+        th = [z[0], z[1], self.k] + ([z[2]] if self.spec.fit_gamma else [])
+        return loss_theta(th, self.spec, self.target)
+
+
+def _fit_fixed_k(args):
+    """Ottimizzazione (G, drive[, gamma]) a time_scale fissato (DE seriale con budget piccolo). Ritorna (theta completo, loss)."""
+    spec, target, k, seed, bounds = args
+    b = [bounds[0], bounds[1]] + ([bounds[3]] if spec.fit_gamma else [])
+    f = _LossFixedK(spec, target, k)
+    r = differential_evolution(f, b, seed=seed, maxiter=12, popsize=8, tol=1e-6, polish=False, init="sobol", updating="immediate")
+    z = r.x
+    theta = [z[0], z[1], k] + ([z[2]] if spec.fit_gamma else [])
+    return np.array(theta), float(r.fun)
+
+
+def _polish_one(args):
+    """Nelder-Mead breve da un candidato (serializzabile, per `parallel_map`)."""
+    f, x, bounds = args
+    r = minimize(f, x, method="Nelder-Mead", bounds=bounds, options=dict(maxiter=200, xatol=1e-6, fatol=1e-10, adaptive=True))
+    return (r.x, r.fun) if r.fun < f(x) else (x, f(x))
+
+
+def parallel_map(fn, items, workers: int = 1):
+    """map in parallelo su processi (workers=-1: tutti i core). `fn` deve essere serializzabile (funzione di modulo o oggetto)."""
+    if workers in (0, 1) or len(items) <= 1:
+        return [fn(i) for i in items]
+    import os
+    n = (os.cpu_count() or 1) if workers < 0 else workers
+    with ProcessPoolExecutor(max_workers=min(n, len(items))) as ex:
+        return list(ex.map(fn, items, chunksize=max(1, len(items) // (4 * n))))

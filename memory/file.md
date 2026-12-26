@@ -50,3 +50,16 @@ Stato reale della repo:
 - Stessa funzione di feature per EEG reale e simulato; unità dichiarate (s/ms, Hz, µV o arbitrarie).
 - Nomi che separano: anatomia / dinamica / osservazione.
 - Lingua dei commenti e della memoria: italiano.
+
+## Aggiunte 2026-12-26 (parallelizzazione, connettivita', esplorazione, script, figure)
+| File | Cosa fa | Si connette a |
+|---|---|---|
+| `src/connectivity.py` | connettivita' immaginaria (|coerenza immaginaria| in banda, default alfa) PREDETTA dal modello (analitica) e MISURATA nei dati; `topography_similarity` (Pearson/Spearman), `split_half_reproducibility` (tetto) | `features.py`, `observation.py`, `linear_spectra.py` |
+| `src/exploration.py` | `describe_solution` (tau effettivo, picco, regime, drive effettivo, stato), `explore_from_minimum` (si allontana dal minimo passo passo e si ferma al cambio di stato = regime + banda del picco), `limits_table` | `fitting.py`, `diagnostics.py` |
+| `src/pipeline.py` | `synthetic_recording` (EEG finto dalla simulazione non lineare), `group_from_features`, `null_specs`, `analyse` (fit + connettivita' + esplorazione + null), `save_run`/`load_run` | tutto |
+| `src/plots.py` | 8 figure esplicative con didascalia "Come leggerla" | `pipeline.py`, `nodes.py` |
+| `scripts/05_extract_lemon_features.py` | LEMON -> `data/processed/lemon_ec_features.npz` (log-PSD e connettivita' per soggetto) + report | `lemon.py` |
+| `scripts/06_fit_baseline.py` | fit completo su LEMON o sintetico (`--source`), `--observe E|E-I|both`, `--workers`; scrive `results/runs/<nome>/` | `pipeline.py` |
+| `scripts/07_make_figures.py` | figure di principio + figure dei run | `plots.py`, `pipeline.py` |
+| `tests/test_connectivity_exploration.py`, `tests/test_pipeline_plots.py` | test di E-I, null geometrico, connettivita', workers, esplorazione, scansione, pipeline, figure, estrazione gruppo | — |
+Novita' nei file esistenti: `nodes.WilsonCowan.observe` ("E" o "E-I"); `nulls.geometric_connectome_matched` (stessa scala dei pesi); `fitting`: `FitSpec.bounds_preset` ("wide" default / "proposed"), `wide_bounds`, `spec_bounds`, `_Loss` serializzabile, `fit_group(workers, n_init_samples, scan_time_scale)`, `parallel_map`; config: `wide_bounds` in `models.yaml`. Su Windows i processi paralleli richiedono `if __name__ == "__main__"` negli script.
