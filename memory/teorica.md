@@ -1,6 +1,6 @@
 # Memoria teorica
 
-**Ultimo aggiornamento:** 2026-12-23
+**Ultimo aggiornamento:** 2026-12-27
 
 > Sapere stabile: fondamenta + storico dei ragionamenti, risultati e loro significato,
 > il *perché* delle direzioni prese. Cresce nel tempo, senza doppioni.
@@ -111,6 +111,13 @@ Scala fissa per dare significato a G (senza, C*10 e G/10 sono lo stesso modello;
 - **Pesi in frequenza**: proposta `log_freq` (w ~ 1/f, ogni ottava pesa uguale) per evitare che beta domini per numero di bin; NON ancora deciso con Pietro.
 - **Null** (`src/nulls.py`): rimescolamento con scambio di archi (grado e distribuzione dei pesi conservati, relazione peso-distanza per rango; la forza per nodo NON e' conservata esattamente), geometrico exp(-d/lambda) con densita' opzionale, ritardi rimescolati/uniformi/nulli, gradiente permutato / spin (richiede centroidi sulla sfera, non ancora calcolati) / mappa postero-anteriore. Domanda aperta: scala dei pesi del null geometrico (i pesi ENIGMA sono gia' log: confrontare con exp(-d/lambda) richiede una scelta dichiarata).
 - **Ritardi in simulazione**: arrotondati a multipli di dt (minimo 1 passo); Heun usa l'input esatto al passo successivo perche' d>=1.
+
+### 2026-12-27 Estrazione LEMON completa
+140 soggetti su 143; epoche buone per soggetto: mediana 230, min 62; canali interpolati media 2,7, max 12. Esclusi: sub-010126 (nessuna epoca a occhi chiusi), sub-010203 (manca `events.tsv`), sub-010321 (16 epoche buone). Contenuto: `log_psd` (140 x 29 frequenze x 61 canali), `imcoh` (140 x 61 x 61). Report: `results/qc_lemon/report/lemon_features_report.md`.
+
+### 2026-12-24 Avvertenze sull'anatomia
+- Nella figura del connettoma i frontalpole (e entorinali) sembrano isolati solo perché i loro archi stanno sotto la soglia di disegno (top 25%).
+- Il gradiente h (standardizzato prima di usare gamma) correla 0,58 con la posizione antero-posteriore: il null postero-anteriore è quindi necessario.
 
 ### 2026-12-27 Accoppiamento JR controllato sul codice di The Virtual Brain
 TVB (`jansen_rit.py` + `coupling.SigmoidalJansenRit`, ramo master) fa come `src/network.py`: sigmoide della differenza ritardata y1-y2 di ogni regione sorgente, somma pesata dal connettoma, aggiunta nell'equazione di y4 (x A a); sigmoide con massimo 0,005/ms = 5/s, v0 6, r 0,56. David & Friston 2003 NON letto: non citarlo per questo.
