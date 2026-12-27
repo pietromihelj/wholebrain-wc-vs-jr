@@ -198,13 +198,15 @@ def features_on_grid(E_uv: np.ndarray, fs: float, grid_hz: np.ndarray, conn_band
 
 
 def extract_group_features(subject_dirs: list, grid_hz: np.ndarray, fs_target: float = FS_TARGET, min_epochs: int = 30,
-                           verbose: bool = True, **load_kw) -> dict:
+                           verbose: bool = True, on_subject=None, **load_kw) -> dict:
     """Per ogni soggetto: preprocessing EC (`load_subject_ec`) -> feature. Scarta i soggetti con meno di `min_epochs` epoche
     buone (PROPOSTA). Ritorna dict con log_psd (S, F, C), imcoh (S, C, C), freqs, subjects, ch_names, n_epochs, bad,
     skipped (lista di (soggetto, motivo)). Un soggetto che da' errore e' registrato e saltato, non ferma il gruppo."""
     out = dict(log_psd=[], imcoh=[], subjects=[], n_epochs=[], bad=[], skipped=[])
     ch_names = None
-    for d in subject_dirs:
+    for i, d in enumerate(subject_dirs):
+        if on_subject:                                           # avanzamento: (finiti, totale, saltati finora)
+            on_subject(i, len(subject_dirs), out["skipped"])
         d = Path(d)
         try:
             r = load_subject_ec(d, fs_target=fs_target, **load_kw)

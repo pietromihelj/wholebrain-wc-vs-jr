@@ -245,7 +245,8 @@ class JansenRit(_Node):
         return v
 
     def S(self, v):
-        return 2.0 * self.e0 / (1.0 + np.exp(self.r * (self.v0 - v)))
+        with np.errstate(over="ignore"):                  # exp enorme -> inf -> sigmoide 0, corretto
+            return 2.0 * self.e0 / (1.0 + np.exp(self.r * (self.v0 - v)))
 
     @property
     def C1(self): return self.C

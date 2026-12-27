@@ -88,11 +88,11 @@ def main():
             pipeline.save_run(ROOT / "results/fit" / name / "grezzi", res,
                               dict(source=a.source, elapsed_s=round(time.time() - t0, 1), truth=data.get("truth"),
                                    git=commit, args=vars(a), config=cfg))
-            print(f"[{name}] salvato (passo: {stage})", flush=True)
 
         res = pipeline.analyse(spec, data, workers=a.workers, maxiter=a.maxiter, popsize=a.popsize, seed=a.seed,
                                do_explore=not a.skip_explore, do_nulls=not a.skip_nulls, checkpoint=checkpoint,
-                               n_surrogates=a.surrogates, n_split=a.split_half)
+                               n_surrogates=a.surrogates, n_split=a.split_half,
+                               label=name, status_path=ROOT / "results/fit" / name / "progresso.json")
         d = ROOT / "results/fit" / name / "grezzi"
         print(f"[{name}] fatto in {time.time() - t0:.0f} s -> {d}", flush=True)
 

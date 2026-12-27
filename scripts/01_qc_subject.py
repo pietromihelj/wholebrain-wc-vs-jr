@@ -20,6 +20,10 @@ import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src import warnlog  # noqa: E402,F401  (avvisi nel file di log)
+
 ROOT = Path(__file__).resolve().parents[1]
 INK, MUTED, GRID = "#1f2933", "#6b7785", "#e4e8ec"
 EC_C, EO_C = "#1f5fa6", "#c2410c"

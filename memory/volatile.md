@@ -7,6 +7,7 @@
 
 ## Dove siamo (2026-12-27)
 - Codice completo fino al fit; 81 test veloci ok (7 lenti non rilanciati dopo le modifiche di oggi).
+- Barre di avanzamento aggiunte (scelta A di Pietro); `04` non riprovato dopo la modifica (fermato su richiesta). Non ancora committate.
 - Dataset LEMON pronto: `data/processed/lemon_ec_features.npz` (solo su questo PC, gitignorato). Nessun fit su dati veri.
 
 ## Prossimo (in ordine)

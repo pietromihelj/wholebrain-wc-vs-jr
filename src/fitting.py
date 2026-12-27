@@ -24,6 +24,7 @@ from .anatomy import normalize_connectome
 from .linear_spectra import regional_cross_spectrum, transfer_matrix
 from .network import Network, gradient_time_scale
 from .synthetic import Anatomy
+from .progress import P
 
 PENALTY = 1e3
 
@@ -145,6 +146,9 @@ class FitResult:
     stuck_at_penalty: bool
 
 
+SCAN_SHARE, DE_END = 0.25, 0.45        # quote della barra di un fit: scansione, evoluzione, rifinitura
+
+
 def spec_bounds(spec: FitSpec) -> list:
     """Lista dei limiti [G, drive, time_scale(, gamma)] secondo `bounds_preset` ed eventuali override in `spec.bounds`."""
     base = wide_bounds(spec.model) if spec.bounds_preset == "wide" else default_bounds(spec.model)
@@ -207,7 +211,7 @@ def fit_group(spec: FitSpec, target_log: np.ndarray, seed: int = 69, maxiter: in
     elif scan_time_scale > 0:
         ks = np.exp(np.linspace(np.log(lo[2]), np.log(hi[2]), scan_time_scale))
         jobs = [(spec, target_log, float(k), seed + i, bounds) for i, k in enumerate(ks)]
-        res_k = parallel_map(_fit_fixed_k, jobs, workers)
+        res_k = parallel_map(_fit_fixed_k, jobs, workers, on_done=lambda i, n: P.frac(SCAN_SHARE * i / n))
         res_k = sorted(res_k, key=lambda t: t[1])
         pop = np.array([r[0] for r in res_k])
         rng = np.random.default_rng(seed)
@@ -223,12 +227,23 @@ def fit_group(spec: FitSpec, target_log: np.ndarray, seed: int = 69, maxiter: in
         pop[0] = np.clip(x0, lo, hi)
         init = pop
     par = workers not in (0, 1)
-    res = differential_evolution(f, bounds, seed=seed, maxiter=maxiter, popsize=popsize, tol=1e-8, polish=False,
+    start = SCAN_SHARE if scan_time_scale > 0 else 0.0
+    generation, polish_iter = [0], [0]
+
+    def on_generation(intermediate_result):                   # solo lettura: non cambia l'ottimizzazione
+        generation[0] += 1
+        P.frac(start + (DE_END - start) * generation[0] / maxiter, float(intermediate_result.fun))
+
+    def on_polish(intermediate_result):
+        polish_iter[0] += 1
+        P.frac(DE_END + (0.98 - DE_END) * (1 - np.exp(-polish_iter[0] / 250)), float(intermediate_result.fun))
+
+    res = differential_evolution(f, bounds, callback=on_generation, seed=seed, maxiter=maxiter, popsize=popsize, tol=1e-8, polish=False,
                                  init=init, updating="deferred" if par else "immediate", workers=workers if par else 1)
     x, fx = res.x, res.fun
     if polish and fx < PENALTY:
         for _ in range(3):                                   # riavvii: Nelder-Mead si ferma facilmente su valli strette
-            loc = minimize(f, x, method="Nelder-Mead", bounds=bounds,
+            loc = minimize(f, x, method="Nelder-Mead", bounds=bounds, callback=on_polish,
                            options=dict(xatol=1e-7, fatol=1e-12, maxiter=800, adaptive=True))
             if loc.fun < fx - 1e-12:
                 x, fx = loc.x, loc.fun
@@ -323,7 +338,8 @@ def split_half_fit(spec: FitSpec, subject_log_psd: np.ndarray, n_rep: int = 1, s
     w = spec.weights
     for r, (A, B) in enumerate(split_half_subjects(subject_log_psd.shape[0], n_rep, seed)):
         tA, tB = subject_log_psd[A].mean(0), subject_log_psd[B].mean(0)
-        fit = fit_group(spec, tA, seed=seed + r, **fit_kw)
+        with P.fit(f"split-half {r + 1} di {n_rep}"):
+            fit = fit_group(spec, tA, seed=seed + r, **fit_kw)
         if fit.stuck_at_penalty:
             rows.append(dict(rep=r, loss_A=np.nan, loss_B=np.nan, data_AB=np.nan, stuck=True))
             continue
@@ -369,11 +385,19 @@ def _polish_one(args):
     return (r.x, r.fun) if r.fun < f(x) else (x, f(x))
 
 
-def parallel_map(fn, items, workers: int = 1):
+def parallel_map(fn, items, workers: int = 1, on_done=None):
     """map in parallelo su processi (workers=-1: tutti i core). `fn` deve essere serializzabile (funzione di modulo o oggetto)."""
+    def collect(results):
+        out = []
+        for r in results:
+            out.append(r)
+            if on_done:
+                on_done(len(out), len(items))               # avanzamento: chiamata nel processo principale
+        return out
+
     if workers in (0, 1) or len(items) <= 1:
-        return [fn(i) for i in items]
+        return collect(fn(i) for i in items)
     import os
     n = (os.cpu_count() or 1) if workers < 0 else workers
     with ProcessPoolExecutor(max_workers=min(n, len(items))) as ex:
-        return list(ex.map(fn, items, chunksize=max(1, len(items) // (4 * n))))
+        return collect(ex.map(fn, items, chunksize=max(1, len(items) // (4 * n))))

@@ -26,6 +26,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.progress import P  # noqa: E402
 from src import diagnostics as dg, features, fitting, observation  # noqa: E402
 from src.fitting import FitSpec, fit_group  # noqa: E402
 from src.linear_spectra import regional_cross_spectrum  # noqa: E402
@@ -57,6 +58,7 @@ def main():
     an = synthetic_anatomy(n=a.n, n_channels=a.channels, seed=a.seed)
     lines = [f"# Pipeline sintetica (n={a.n} regioni, {a.channels} canali, T={a.T:.0f} s, seed={a.seed})", "",
              "Dati SINTETICI: verifica del codice, nessuna conclusione scientifica.", ""]
+    P.open("pipeline sintetica", 2 * len(a.models.split(",")), two_lines=False)
     for model in a.models.split(","):
         t0 = time.time()
         tr = TRUTH[model]
@@ -65,7 +67,8 @@ def main():
         net.sigma = tr["sigma_sim"]
         gain_true = 1.0
         # --- 2. simulazione non lineare -> EEG -> feature
-        res = simulate_network(net, T=a.T, dt=5e-4, burn=3.0, decim=2, seed=a.seed)
+        with P.fit(f"{model.upper()}: simulazione", timed=False):
+            res = simulate_network(net, T=a.T, dt=5e-4, burn=3.0, decim=2, seed=a.seed)
         fs = res["fs"]
         eeg = gain_true * an.L @ res["x"]
         f, lp = features.log_psd(eeg, fs, nperseg=int(4 * fs), band=(2.0, 30.0))
@@ -77,7 +80,8 @@ def main():
         # --- 4. fit
         x0 = np.array([tr["G"], tr["drive"], tr["time_scale"]]) * 1.2
         spec_fit = FitSpec(model=model, anatomy=an, freqs=FREQS)
-        fit = fit_group(spec_fit, tgt, seed=a.seed, maxiter=30, popsize=8, x0=x0)
+        with P.fit(f"{model.upper()}: fit"):
+            fit = fit_group(spec_fit, tgt, seed=a.seed, maxiter=30, popsize=8, x0=x0)
         # --- 5. diagnosi sulla rete VERA (parametri veri) e su quella fittata
         reg_true = dg.classify_regime(net)
         base = spec.make_network(fit.theta["G"], fit.theta["drive"], fit.theta["time_scale"])
@@ -114,7 +118,7 @@ def main():
         fig.tight_layout()
         fig.savefig(ROOT / f"results/sintetico/figure/pipeline_sintetica_{model}.png", dpi=130)
         plt.close(fig)
-        print(lines[-8:])
+    P.close()
     (ROOT / "results/sintetico/report/pipeline_sintetica.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 

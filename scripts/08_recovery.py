@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 from src import lemon, plots  # noqa: E402
 from src.config import fitspec_from_config, load_configs  # noqa: E402
 from src.fitting import fit_group, predict_psd_dyn, spec_bounds, synthetic_target  # noqa: E402
+from src.progress import P  # noqa: E402
 from src.synthetic import load_real_anatomy, synthetic_anatomy  # noqa: E402
 
 NAMES = ("G", "drive", "time_scale")
@@ -64,18 +65,27 @@ def main():
         (out / d).mkdir(parents=True, exist_ok=True)
 
     rows = []
+    P.open(f"recupero {name}", a.n_truths * len(specs), out / "progresso.json")
     for i, th in enumerate(draw_truths(gen, a.n_truths, a.seed)):
         p, _ = predict_psd_dyn(gen, *th.values())
         floor = a.floor_rel * float(np.median(p))
         tgt = synthetic_target(gen, th, 1.0, floor, a.segments or None, a.seed + i)
+        errors, found = {}, None
+        P.part(f"prova {i + 1} di {a.n_truths}")
         for m, sp in specs.items():
-            r = fit_group(sp, tgt, seed=a.seed + i, maxiter=a.maxiter, popsize=a.popsize, workers=a.workers, scan_time_scale=a.scan)
+            with P.fit(f"fit {m.upper()}"):
+                r = fit_group(sp, tgt, seed=a.seed + i, maxiter=a.maxiter, popsize=a.popsize, workers=a.workers, scan_time_scale=a.scan)
+            errors[m] = r.loss
+            if m == a.model:
+                found = r.theta
             rows.append(dict(prova=i, modello_vero=a.model, modello_fit=m, true_G=th["G"], est_G=r.theta["G"],
                              true_drive=th["drive"], est_drive=r.theta["drive"], true_ts=th["time_scale"],
                              est_ts=r.theta["time_scale"], loss=r.loss, floor_share=r.floor_share, stuck=r.stuck_at_penalty))
-            print(f"prova {i} fit {m}: loss {r.loss:.4g}", flush=True)
+        arrows = "   ".join(f"{lab} {th[k]:.3g}→{found[k]:.3g}" for lab, k in (("G", "G"), ("spinta", "drive"), ("velocità", "time_scale")))
+        P.note(f"✓ prova {i + 1}   {arrows}   errore " + " / ".join(f"{m.upper()} {e:.3g}" for m, e in errors.items()))
         pd.DataFrame(rows).to_csv(out / "tabelle" / f"recupero_{name}.csv", index=False)   # salvataggio a ogni prova
 
+    P.close()
     df = pd.DataFrame(rows)
     same = df[df.modello_fit == a.model]
     lines = [f"# Recupero dei parametri, {a.model.upper()}" + (" (anatomia FINTA: solo verifica del codice)" if a.synthetic else ""),

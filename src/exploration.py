@@ -16,6 +16,7 @@ from scipy.optimize import minimize
 
 from . import diagnostics as dg
 from .fitting import FitResult, FitSpec, loss_theta, parallel_map, predict_psd_dyn, spec_bounds
+from .progress import P
 
 TAU_NODE_MS = 10.0          # costante temporale di riferimento a time_scale = 1 (WC: tau_E = 10 ms; JR: 1/a = 10 ms)
 BAND_NAMES = (("delta", 2.0, 4.0), ("theta", 4.0, 8.0), ("alfa", 8.0, 13.0), ("beta", 13.0, 30.0))
@@ -104,7 +105,7 @@ def explore_from_minimum(spec: FitSpec, target: np.ndarray, fit: FitResult, fact
     (`limit['value']` = primo valore con stato diverso, `limit['last_same_state']` = ultimo valore ancora nello stato del minimo)."""
     keys = ["G", "drive", "time_scale"] + (["gamma"] if spec.fit_gamma else [])
     jobs = [(spec, target, fit.theta, k, dr, factor, max_steps, refit_iter) for k in keys for dr in (+1, -1)]
-    out = parallel_map(_explore_one, jobs, workers)
+    out = parallel_map(_explore_one, jobs, workers, on_done=lambda i, n: P.frac(i / n))
     res: dict = {}
     for o in out:
         res.setdefault(o["param"], {})[o["direction"]] = o

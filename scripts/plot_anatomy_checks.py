@@ -13,6 +13,10 @@ import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from src import warnlog  # noqa: E402,F401  (avvisi nel file di log)
+
 ROOT = Path(__file__).resolve().parents[1]
 A = ROOT / "data/external/anatomy"
 OUT = ROOT / "results/anatomia/figure"

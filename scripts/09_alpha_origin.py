@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import diagnostics as dg, pipeline  # noqa: E402
 from src.config import fitspec_from_config  # noqa: E402
+from src.progress import P  # noqa: E402
 from src.simulate import simulate_network  # noqa: E402
 from src.synthetic import load_real_anatomy, synthetic_anatomy  # noqa: E402
 
@@ -58,12 +59,19 @@ def main():
     mean_input = float((full.G * (full.Cn @ full.node.coupling_output(y_full))).mean())
 
     rows = []
+    P.open(f"origine {a.run}", 24, run / "progresso.json", two_lines=False)
+
+    def add(**row):
+        rows.append(row)
+        with P.fit("rete accesa" if row["prova"] == "G" else "ritardi"):
+            pass
+
     for x in np.linspace(0.0, 1.0, 11):                          # G crescente, drive medio costante
         net = replace(full, G=float(x) * full.G, drive=full.drive + (1 - float(x)) * mean_input)
-        rows.append(dict(prova="G", fattore=float(x), picco_hz=peak(net)))
+        add(prova="G", fattore=float(x), picco_hz=peak(net))
     for x in np.linspace(0.5, 1.5, 11):
-        rows.append(dict(prova="ritardi", fattore=float(x), picco_hz=peak(replace(full, delay_scale=float(x) * full.delay_scale))))
-    rows.append(dict(prova="ritardi", fattore=0.0, picco_hz=peak(replace(full, delay_scale=0.0))))
+        add(prova="ritardi", fattore=float(x), picco_hz=peak(replace(full, delay_scale=float(x) * full.delay_scale)))
+    add(prova="ritardi", fattore=0.0, picco_hz=peak(replace(full, delay_scale=0.0)))
     df = pd.DataFrame(rows)
 
     f_full = peak(replace(full))
@@ -78,7 +86,9 @@ def main():
     y0, _ = net.fixed_point()
     y0 = y0.copy()
     y0[:, 0] *= 1.02                                             # piccola spinta sulla prima variabile di ogni nodo
-    sim = simulate_network(net, T=a.sim_T, burn=0.0, noise=False, y0=y0)
+    with P.fit("simulazione senza rumore", timed=False):
+        sim = simulate_network(net, T=a.sim_T, burn=0.0, noise=False, y0=y0)
+    P.close()
     x, t = sim["x"], sim["t"]
     n = x.shape[1] // 10
     first, last = float(np.ptp(x[:, :n], axis=1).mean()), float(np.ptp(x[:, -n:], axis=1).mean())

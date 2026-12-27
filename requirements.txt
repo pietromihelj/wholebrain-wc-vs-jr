@@ -7,6 +7,7 @@ scipy
 pandas
 matplotlib
 pyyaml
+tqdm       # barre di avanzamento (src/progress.py)
 pytest
 mne        # solo per anatomia (leadfield), QC e lemon.py
 pybv       # solo per i test: scrive un file BrainVision sintetico

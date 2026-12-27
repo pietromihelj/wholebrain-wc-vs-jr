@@ -13,6 +13,7 @@ Le soglie sono PROPOSTE (vedi memory/volatile.md): si cambiano da riga di comand
 """
 import argparse
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +21,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import lemon  # noqa: E402
+from src.progress import P  # noqa: E402
 
 
 def main():
@@ -40,7 +42,23 @@ def main():
     if missing:
         sys.exit(f"cartelle soggetto mancanti ({len(missing)}): {missing[:5]} ...  (controlla --lemon-root)")
     grid = np.arange(2.0, 30.01, 1.0)
-    out = lemon.extract_group_features(dirs, grid, min_epochs=a.min_epochs, ptp_thr_uv=a.ptp_uv, z_thr=a.z_thr)
+    P.open("estrazione", len(dirs), two_lines=False)
+    seen = [0, 0]                                               # soggetti finiti, saltati gia' mostrati
+
+    def on_subject(done, total, skipped):
+        for s, why in skipped[seen[1]:]:
+            warnings.warn(f"saltato {s}: {why}")             # nel log; a schermo resta il conteggio
+        seen[1] = len(skipped)
+        P.part(f"soggetti {done}/{total} | scartati {len(skipped)}")
+        while seen[0] < done:
+            with P.fit(""):
+                pass
+            seen[0] += 1
+
+    out = lemon.extract_group_features(dirs, grid, min_epochs=a.min_epochs, ptp_thr_uv=a.ptp_uv, z_thr=a.z_thr,
+                                       verbose=False, on_subject=on_subject)
+    on_subject(len(dirs), len(dirs), out["skipped"])
+    P.close()
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     np.savez(a.out, log_psd=out["log_psd"], imcoh=out["imcoh"], freqs=out["freqs"], subjects=np.array(out["subjects"]),
              ch_names=np.array(out["ch_names"]), n_epochs=out["n_epochs"], bad=np.array(out["bad"]))

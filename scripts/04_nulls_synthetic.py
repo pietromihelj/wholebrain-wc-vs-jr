@@ -18,6 +18,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import nulls  # noqa: E402
+from src.progress import P  # noqa: E402
 from src.fitting import FitSpec, fit_group, synthetic_target  # noqa: E402
 from src.synthetic import synthetic_anatomy  # noqa: E402
 
@@ -52,13 +53,14 @@ def main():
     }
     x0 = np.array([truth["G"], truth["drive"], truth["time_scale"]]) * 1.1
     rows = []
+    P.open(f"null sintetici {a.model}", len(variants), two_lines=False)
     for name, kw in variants.items():
         t0 = time.time()
         sp = FitSpec(model=a.model, anatomy=an, freqs=FREQS, **kw)
-        r = fit_group(sp, tgt, seed=a.seed, maxiter=a.maxiter, popsize=8, x0=x0)
+        with P.fit(name):
+            r = fit_group(sp, tgt, seed=a.seed, maxiter=a.maxiter, popsize=8, x0=x0)
         rows.append((name, r.loss, r.theta["G"], r.theta["drive"], r.theta["time_scale"], time.time() - t0, r.stuck_at_penalty))
-        print(f"{name:26s} loss={r.loss:.3e} G={r.theta['G']:.4g} drive={r.theta['drive']:.4g} k={r.theta['time_scale']:.4g}"
-              f"{'  (instabile ovunque)' if r.stuck_at_penalty else ''}", flush=True)
+    P.close()
     out = [f"# Null sintetici, modello {a.model.upper()}, n={a.n}, seed={a.seed}", "",
            "Dati sintetici esatti dal modello vero; ogni riga rifittata con lo stesso budget.", "",
            "| ingrediente | loss | G | drive | time_scale | tempo (s) |", "| --- | --- | --- | --- | --- | --- |"]
@@ -66,6 +68,7 @@ def main():
         out.append(f"| {n_}{' (nessuna soluzione stabile)' if st else ''} | {l:.3e} | {g:.4g} | {d:.4g} | {k:.4g} | {t:.0f} |")
     (ROOT / "results/sintetico/report").mkdir(parents=True, exist_ok=True)
     (ROOT / f"results/sintetico/report/nulls_sintetici_{a.model}.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+    print("\n".join(out))
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ from scipy.signal import welch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.progress import P  # noqa: E402
 from src.nodes import JansenRit, WilsonCowan, with_params  # noqa: E402
 
 OUT = ROOT / "results/nodo_singolo"
@@ -167,13 +168,13 @@ def hopf_points(key, df):
 def main():
     t00 = time.time()
     scans, labs, hopf = {}, {}, []
+    P.open("nodo singolo", 2 + 3 + 6, two_lines=False)         # 2 scansioni, 3 figure, 6 confronti di spettro
     for k in CFG:
-        t0 = time.time()
-        scans[k] = scan(k)
+        with P.fit(f"scansione {k}"):
+            scans[k] = scan(k)
         scans[k].round(5).to_csv(RAW / f"nodo_scan_{k}.csv", index=False)
         labs[k] = label_regimes(scans[k])
         hopf += hopf_points(k, scans[k])
-        print(f"[{k}] scansione {len(scans[k])} punti fisso in {time.time() - t0:.0f} s")
     reg_rows = []
     for k in CFG:
         for a, b, r in regime_intervals(labs[k]):
@@ -182,104 +183,104 @@ def main():
     df_hopf = pd.DataFrame(hopf)
     df_reg.to_csv(TAB / "nodo_regimi.csv", index=False)
     df_hopf.to_csv(TAB / "nodo_hopf.csv", index=False)
-    print(df_reg.to_string(index=False))
-    print(df_hopf.to_string(index=False))
 
     # ---- figura 1: biforcazioni ---------------------------------------------------------------------
-    fig, axs = plt.subplots(3, 2, figsize=(13, 10), facecolor="white", sharex="col",
-                            gridspec_kw=dict(hspace=0.12, wspace=0.22))
-    for col, k in enumerate(CFG):
-        c, df = CFG[k], scans[k]
-        a0, a1, a2 = axs[:, col]
-        for stab, color, mk, fc, lab in ((True, BLUE, "o", BLUE, "punto fisso stabile"), (False, ORANGE, "o", "none", "punto fisso instabile")):
-            g = df[df.stabile == stab]
-            a0.scatter(g.drive, g.readout_fp, s=16, marker=mk, facecolors=fc, edgecolors=color, linewidths=1, label=lab)
-        lc = df[df.lc]
-        a0.scatter(lc.drive, lc.lc_max, s=9, color=INK, marker="_", label="ciclo limite (max / min)")
-        a0.scatter(lc.drive, lc.lc_min, s=9, color=INK, marker="_")
-        a0.set_ylabel(c["ro"], fontsize=9); clean(a0)
-        a0.set_title(f"{'AB'[col]}  {c['name']}", loc="left", fontsize=12)
-        if col == 0:
-            a0.legend(frameon=False, fontsize=8, loc="upper left")
-        for stab, color, fc in ((True, BLUE, BLUE), (False, ORANGE, "none")):
-            g = df[(df.stabile == stab) & (df.freq_hz_k1 > 0)]
-            a1.scatter(g.drive, g.freq_hz_k1, s=16, facecolors=fc, edgecolors=color, linewidths=1)
-        a1.scatter(lc.drive, lc.lc_freq_hz, s=22, marker="D", color=INK, label="frequenza del ciclo limite (simulata)")
-        a1.set_ylabel("frequenza (Hz) a scala temporale 1", fontsize=9); clean(a1)
-        if col == 0:
-            a1.legend(frameon=False, fontsize=8, loc="upper left")
-        g = df[df.freq_hz_k1 > 0]
-        for stab, color, fc in ((True, BLUE, BLUE), (False, ORANGE, "none")):
-            gg = g[g.stabile == stab]
-            a2.scatter(gg.drive, np.clip(gg.smorzamento, -0.5, 2.5), s=16, facecolors=fc, edgecolors=color, linewidths=1)
-        a2.axhline(0, color=INK, lw=1)
-        for h in df_hopf[df_hopf.modello == k].drive:
-            for a in (a0, a1, a2):
-                a.axvline(h, color=MUTED, ls=":", lw=1.2)
-            a2.annotate(" Hopf", (h, 0.97), xycoords=("data", "axes fraction"), fontsize=8, color=MUTED, va="top")
-        a2.set_ylabel("smorzamento relativo −Re(λ)/|Im(λ)|", fontsize=9); a2.set_xlabel(c["xlabel"], fontsize=9); clean(a2)
-    fig.savefig(FIG / "nodo_biforcazioni.png", dpi=160, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
+    with P.fit("figura biforcazioni"):
+        fig, axs = plt.subplots(3, 2, figsize=(13, 10), facecolor="white", sharex="col",
+                                gridspec_kw=dict(hspace=0.12, wspace=0.22))
+        for col, k in enumerate(CFG):
+            c, df = CFG[k], scans[k]
+            a0, a1, a2 = axs[:, col]
+            for stab, color, mk, fc, lab in ((True, BLUE, "o", BLUE, "punto fisso stabile"), (False, ORANGE, "o", "none", "punto fisso instabile")):
+                g = df[df.stabile == stab]
+                a0.scatter(g.drive, g.readout_fp, s=16, marker=mk, facecolors=fc, edgecolors=color, linewidths=1, label=lab)
+            lc = df[df.lc]
+            a0.scatter(lc.drive, lc.lc_max, s=9, color=INK, marker="_", label="ciclo limite (max / min)")
+            a0.scatter(lc.drive, lc.lc_min, s=9, color=INK, marker="_")
+            a0.set_ylabel(c["ro"], fontsize=9); clean(a0)
+            a0.set_title(f"{'AB'[col]}  {c['name']}", loc="left", fontsize=12)
+            if col == 0:
+                a0.legend(frameon=False, fontsize=8, loc="upper left")
+            for stab, color, fc in ((True, BLUE, BLUE), (False, ORANGE, "none")):
+                g = df[(df.stabile == stab) & (df.freq_hz_k1 > 0)]
+                a1.scatter(g.drive, g.freq_hz_k1, s=16, facecolors=fc, edgecolors=color, linewidths=1)
+            a1.scatter(lc.drive, lc.lc_freq_hz, s=22, marker="D", color=INK, label="frequenza del ciclo limite (simulata)")
+            a1.set_ylabel("frequenza (Hz) a scala temporale 1", fontsize=9); clean(a1)
+            if col == 0:
+                a1.legend(frameon=False, fontsize=8, loc="upper left")
+            g = df[df.freq_hz_k1 > 0]
+            for stab, color, fc in ((True, BLUE, BLUE), (False, ORANGE, "none")):
+                gg = g[g.stabile == stab]
+                a2.scatter(gg.drive, np.clip(gg.smorzamento, -0.5, 2.5), s=16, facecolors=fc, edgecolors=color, linewidths=1)
+            a2.axhline(0, color=INK, lw=1)
+            for h in df_hopf[df_hopf.modello == k].drive:
+                for a in (a0, a1, a2):
+                    a.axvline(h, color=MUTED, ls=":", lw=1.2)
+                a2.annotate(" Hopf", (h, 0.97), xycoords=("data", "axes fraction"), fontsize=8, color=MUTED, va="top")
+            a2.set_ylabel("smorzamento relativo −Re(λ)/|Im(λ)|", fontsize=9); a2.set_xlabel(c["xlabel"], fontsize=9); clean(a2)
+        fig.savefig(FIG / "nodo_biforcazioni.png", dpi=160, bbox_inches="tight", facecolor="white")
+        plt.close(fig)
 
     # ---- tabella e figura 2: scala temporale ---------------------------------------------------------
-    fig, axs = plt.subplots(1, 2, figsize=(13, 4.8), facecolor="white", gridspec_kw=dict(wspace=0.32))
-    ks = np.geomspace(0.05, 4.0, 200)
-    scale_rows = []
-    for col, k in enumerate(CFG):
-        c, df = CFG[k], scans[k]
-        h = branch_h(df)
-        f1 = np.where(h.stabile & (h.freq_hz_k1 > 0), h.freq_hz_k1, np.where(h.lc, h.lc_freq_hz, np.nan))   # lineare (fuoco stabile) o del ciclo limite
-        F = np.ma.masked_invalid(ks[:, None] * f1[None, :])
-        ax = axs[col]
-        pcm = ax.pcolormesh(h.drive, ks, F, cmap="Blues", norm=matplotlib.colors.LogNorm(1, 100), shading="auto")
-        ax.contour(h.drive, ks, F, levels=[8, 13], colors=[INK], linewidths=1.6)
-        ax.contour(h.drive, ks, F, levels=[30, 80], colors=[ORANGE], linewidths=1.6, linestyles="--")
-        ax.set_yscale("log"); ax.set_xlabel(c["xlabel"], fontsize=9); ax.set_ylabel("scala temporale k  (τ_eff = τ / k)" if col == 0 else "", fontsize=9)
-        ax.text(0.02, 0.04, "linee nere: banda alfa 8 e 13 Hz\ntratteggiate arancio: 30 e 80 Hz (gamma)", transform=ax.transAxes, fontsize=8,
-                bbox=dict(fc="white", ec="none", alpha=0.85))
-        cb = fig.colorbar(pcm, ax=ax, fraction=0.04, pad=0.02); cb.set_label("frequenza (Hz): lineare se stabile, simulata se ciclo limite", fontsize=8)
-        cb.outline.set_visible(False)
-        ax.set_title(f"{'AB'[col]}  {c['name']}: frequenza = k × f(k=1)", loc="left", fontsize=11)
-        ref = [0.5, 1.5, 2, 3, 4, 4.9, 6] if k == "WC" else [100, 150, 220, 330, 400, 500, 700]
-        for v in ref:
-            r = h.iloc[(h.drive - v).abs().argmin()]
-            if r.freq_hz_k1 > 0:
-                scale_rows.append(dict(modello=k, drive=r.drive, stabile=bool(r.stabile), freq_hz_k1=round(r.freq_hz_k1, 2),
-                                       smorzamento=round(r.smorzamento, 3), k_per_10Hz=round(10 / r.freq_hz_k1, 3),
-                                       k_8_13Hz=f"{8 / r.freq_hz_k1:.2f}-{13 / r.freq_hz_k1:.2f}",
-                                       k_30_80Hz=f"{30 / r.freq_hz_k1:.2f}-{80 / r.freq_hz_k1:.2f}"))
-    fig.savefig(FIG / "nodo_mappa_scala_temporale.png", dpi=160, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
-    df_scale = pd.DataFrame(scale_rows)
-    df_scale["tau_E_eff_ms_per_10Hz"] = np.round(10.0 / df_scale.k_per_10Hz, 1)   # tau_E = 10 ms / k
-    df_scale.to_csv(TAB / "nodo_scala_temporale.csv", index=False)
-    print(df_scale.to_string(index=False))
+    with P.fit("scala temporale"):
+        fig, axs = plt.subplots(1, 2, figsize=(13, 4.8), facecolor="white", gridspec_kw=dict(wspace=0.32))
+        ks = np.geomspace(0.05, 4.0, 200)
+        scale_rows = []
+        for col, k in enumerate(CFG):
+            c, df = CFG[k], scans[k]
+            h = branch_h(df)
+            f1 = np.where(h.stabile & (h.freq_hz_k1 > 0), h.freq_hz_k1, np.where(h.lc, h.lc_freq_hz, np.nan))   # lineare (fuoco stabile) o del ciclo limite
+            F = np.ma.masked_invalid(ks[:, None] * f1[None, :])
+            ax = axs[col]
+            pcm = ax.pcolormesh(h.drive, ks, F, cmap="Blues", norm=matplotlib.colors.LogNorm(1, 100), shading="auto")
+            ax.contour(h.drive, ks, F, levels=[8, 13], colors=[INK], linewidths=1.6)
+            ax.contour(h.drive, ks, F, levels=[30, 80], colors=[ORANGE], linewidths=1.6, linestyles="--")
+            ax.set_yscale("log"); ax.set_xlabel(c["xlabel"], fontsize=9); ax.set_ylabel("scala temporale k  (τ_eff = τ / k)" if col == 0 else "", fontsize=9)
+            ax.text(0.02, 0.04, "linee nere: banda alfa 8 e 13 Hz\ntratteggiate arancio: 30 e 80 Hz (gamma)", transform=ax.transAxes, fontsize=8,
+                    bbox=dict(fc="white", ec="none", alpha=0.85))
+            cb = fig.colorbar(pcm, ax=ax, fraction=0.04, pad=0.02); cb.set_label("frequenza (Hz): lineare se stabile, simulata se ciclo limite", fontsize=8)
+            cb.outline.set_visible(False)
+            ax.set_title(f"{'AB'[col]}  {c['name']}: frequenza = k × f(k=1)", loc="left", fontsize=11)
+            ref = [0.5, 1.5, 2, 3, 4, 4.9, 6] if k == "WC" else [100, 150, 220, 330, 400, 500, 700]
+            for v in ref:
+                r = h.iloc[(h.drive - v).abs().argmin()]
+                if r.freq_hz_k1 > 0:
+                    scale_rows.append(dict(modello=k, drive=r.drive, stabile=bool(r.stabile), freq_hz_k1=round(r.freq_hz_k1, 2),
+                                           smorzamento=round(r.smorzamento, 3), k_per_10Hz=round(10 / r.freq_hz_k1, 3),
+                                           k_8_13Hz=f"{8 / r.freq_hz_k1:.2f}-{13 / r.freq_hz_k1:.2f}",
+                                           k_30_80Hz=f"{30 / r.freq_hz_k1:.2f}-{80 / r.freq_hz_k1:.2f}"))
+        fig.savefig(FIG / "nodo_mappa_scala_temporale.png", dpi=160, bbox_inches="tight", facecolor="white")
+        plt.close(fig)
+        df_scale = pd.DataFrame(scale_rows)
+        df_scale["tau_E_eff_ms_per_10Hz"] = np.round(10.0 / df_scale.k_per_10Hz, 1)   # tau_E = 10 ms / k
+        df_scale.to_csv(TAB / "nodo_scala_temporale.csv", index=False)
 
     # ---- figura 3: tracce nei tre regimi ---------------------------------------------------------------
-    cases = [("WC", 2.0, "fuoco stabile + rumore"), ("WC", 4.8, "vicino a Hopf + rumore"), ("WC", 6.5, "ciclo limite"),
-             ("JR", 500.0, "fuoco stabile + rumore"), ("JR", 330.0, "vicino a Hopf + rumore"), ("JR", 220.0, "ciclo limite")]
-    fig, axs = plt.subplots(2, 3, figsize=(14, 6), facecolor="white", gridspec_kw=dict(hspace=0.45, wspace=0.18))
-    for (k, v, desc), ax in zip(cases, axs.ravel()):
-        c = CFG[k]
-        m = with_params(c["model"], **{c["drive"]: v})
-        fp = max(m.fixed_points(), key=lambda y: m.readout @ y)
-        md = m.modes(fp)
-        sc = scans[k][(scans[k].drive - v).abs() < 1e-6]
-        f_ref = float(sc[sc.lc].lc_freq_hz.iloc[0]) if (not md.stable and sc.lc.any()) else md.freq_hz   # ciclo limite: frequenza simulata
-        kk = 10.0 / f_ref if k == "WC" else 1.0           # WC: scala temporale per avere ~10 Hz
-        m = with_params(m, time_scale=kk, sigma=0.0)
-        sig_target = 0.004 if k == "WC" else 0.15
-        sd1 = np.sqrt(np.trapezoid(with_params(m, sigma=1.0).linear_psd(np.linspace(0.05, 200, 4000), fp), np.linspace(0.05, 200, 4000))) if md.stable else 1.0
-        sigma = sig_target / sd1 if md.stable else (0.1 * sig_target)
-        m = with_params(m, sigma=sigma)
-        t, y = m.simulate(fp + (0 * c["perturb"] if md.stable else c["perturb"]), T=6.0, dt=2e-4, noise=True, decim=5, burn=3.0)
-        ro = m.readout @ y[0]
-        ax.plot(t - t[0], ro, color=INK, lw=0.8)
-        ax.set_title(f"{k}  {desc}\n"
-                     f"drive {v:g}, k = {kk:.2f}, f = {f_ref * kk:.1f} Hz, smorzamento = {min(md.damping, 9.99):.3f}", loc="left", fontsize=9)
-        ax.set_xlabel("tempo (s)", fontsize=9); ax.set_ylabel(c["ro"], fontsize=9); clean(ax)
-    fig.savefig(FIG / "nodo_tracce.png", dpi=160, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
+    with P.fit("tracce"):
+        cases = [("WC", 2.0, "fuoco stabile + rumore"), ("WC", 4.8, "vicino a Hopf + rumore"), ("WC", 6.5, "ciclo limite"),
+                 ("JR", 500.0, "fuoco stabile + rumore"), ("JR", 330.0, "vicino a Hopf + rumore"), ("JR", 220.0, "ciclo limite")]
+        fig, axs = plt.subplots(2, 3, figsize=(14, 6), facecolor="white", gridspec_kw=dict(hspace=0.45, wspace=0.18))
+        for (k, v, desc), ax in zip(cases, axs.ravel()):
+            c = CFG[k]
+            m = with_params(c["model"], **{c["drive"]: v})
+            fp = max(m.fixed_points(), key=lambda y: m.readout @ y)
+            md = m.modes(fp)
+            sc = scans[k][(scans[k].drive - v).abs() < 1e-6]
+            f_ref = float(sc[sc.lc].lc_freq_hz.iloc[0]) if (not md.stable and sc.lc.any()) else md.freq_hz   # ciclo limite: frequenza simulata
+            kk = 10.0 / f_ref if k == "WC" else 1.0           # WC: scala temporale per avere ~10 Hz
+            m = with_params(m, time_scale=kk, sigma=0.0)
+            sig_target = 0.004 if k == "WC" else 0.15
+            sd1 = np.sqrt(np.trapezoid(with_params(m, sigma=1.0).linear_psd(np.linspace(0.05, 200, 4000), fp), np.linspace(0.05, 200, 4000))) if md.stable else 1.0
+            sigma = sig_target / sd1 if md.stable else (0.1 * sig_target)
+            m = with_params(m, sigma=sigma)
+            t, y = m.simulate(fp + (0 * c["perturb"] if md.stable else c["perturb"]), T=6.0, dt=2e-4, noise=True, decim=5, burn=3.0)
+            ro = m.readout @ y[0]
+            ax.plot(t - t[0], ro, color=INK, lw=0.8)
+            ax.set_title(f"{k}  {desc}\n"
+                         f"drive {v:g}, k = {kk:.2f}, f = {f_ref * kk:.1f} Hz, smorzamento = {min(md.damping, 9.99):.3f}", loc="left", fontsize=9)
+            ax.set_xlabel("tempo (s)", fontsize=9); ax.set_ylabel(c["ro"], fontsize=9); clean(ax)
+        fig.savefig(FIG / "nodo_tracce.png", dpi=160, bbox_inches="tight", facecolor="white")
+        plt.close(fig)
 
     # ---- figura 4 e tabella: spettro lineare vs simulato -------------------------------------------------
     rows = []
@@ -291,43 +292,44 @@ def main():
         mono = set(labs[k].loc[labs[k].regime == "fuoco stabile (risonanza rumorosa)", "drive"])   # solo drive con UN attrattore
         pool = h[h.drive.isin(mono) & h.stabile & (h.freq_hz_k1 > 0) & np.isfinite(h.smorzamento)]
         for col, tg in enumerate(targets[k]):
-            row = pool.iloc[(pool.smorzamento - tg).abs().argmin()]
-            m = with_params(c["model"], **{c["drive"]: float(row.drive)})
-            fp = max(m.fixed_points(), key=lambda y: m.readout @ y)
-            md = m.modes(fp)
-            kk = 10.0 / md.freq_hz if k == "WC" else 1.0
-            m = with_params(m, time_scale=kk, sigma=1.0)
-            fgrid = np.linspace(0.05, 300, 6000)
-            sd1 = np.sqrt(np.trapezoid(m.linear_psd(fgrid, fp), fgrid))
-            m = with_params(m, sigma=(0.001 if k == "WC" else 0.03) / sd1)
-            fs = 1000.0
-            t0 = time.time()
-            _, y = m.simulate(fp, T=62.0, dt=5e-4, n_runs=8, noise=True, decim=2, burn=2.0)
-            ro = np.einsum("s,rst->rt", m.readout, y)
-            f, Pw = welch(ro, fs=fs, nperseg=4000, detrend="constant", axis=-1)
-            Ps = Pw.mean(0)
-            Pl = m.linear_psd(f, fp)
-            sel = (f >= 2) & (f <= 30)
-            fl, fsm = f[sel][np.argmax(Pl[sel])], f[sel][np.argmax(Ps[sel])]
-            corr = float(np.corrcoef(np.log10(Pl[sel]), np.log10(Ps[sel]))[0, 1])
-            err = float(np.mean(np.abs(np.log10(Pl[sel] / Ps[sel]))))
-            rows.append(dict(modello=k, drive=float(row.drive), k=round(kk, 3), smorzamento=round(md.damping, 3),
-                             picco_lineare_hz=round(float(fl), 2), picco_simulato_hz=round(float(fsm), 2),
-                             correlazione_logPSD_2_30Hz=round(corr, 4), errore_medio_log10=round(err, 3),
-                             std_osservata=float(ro.std()), tempo_s=round(time.time() - t0, 1)))
-            ax = axs[r, col]
-            ax.semilogy(f[f <= 40], Ps[f <= 40], color=LIGHT, lw=2.4, label="simulato (non lineare, 8 corse)")
-            ax.semilogy(f[f <= 40], Pl[f <= 40], color=INK, lw=1.4, ls="--", label="formula lineare")
-            ax.set_xlabel("frequenza (Hz)", fontsize=9); ax.set_ylabel(f"PSD di {c['ro']}", fontsize=9); clean(ax)
-            ax.set_title(f"{k}  smorzamento {md.damping:.3f}  (drive {row.drive:g})\n"
-                         f"r = {corr:.3f}, picchi {fl:.1f} / {fsm:.1f} Hz", loc="left", fontsize=9)
-            if r == 0 and col == 0:
-                ax.legend(frameon=False, fontsize=8, loc="upper right")
+            with P.fit(f"spettro {k} {col + 1} di 3"):
+                row = pool.iloc[(pool.smorzamento - tg).abs().argmin()]
+                m = with_params(c["model"], **{c["drive"]: float(row.drive)})
+                fp = max(m.fixed_points(), key=lambda y: m.readout @ y)
+                md = m.modes(fp)
+                kk = 10.0 / md.freq_hz if k == "WC" else 1.0
+                m = with_params(m, time_scale=kk, sigma=1.0)
+                fgrid = np.linspace(0.05, 300, 6000)
+                sd1 = np.sqrt(np.trapezoid(m.linear_psd(fgrid, fp), fgrid))
+                m = with_params(m, sigma=(0.001 if k == "WC" else 0.03) / sd1)
+                fs = 1000.0
+                t0 = time.time()
+                _, y = m.simulate(fp, T=62.0, dt=5e-4, n_runs=8, noise=True, decim=2, burn=2.0)
+                ro = np.einsum("s,rst->rt", m.readout, y)
+                f, Pw = welch(ro, fs=fs, nperseg=4000, detrend="constant", axis=-1)
+                Ps = Pw.mean(0)
+                Pl = m.linear_psd(f, fp)
+                sel = (f >= 2) & (f <= 30)
+                fl, fsm = f[sel][np.argmax(Pl[sel])], f[sel][np.argmax(Ps[sel])]
+                corr = float(np.corrcoef(np.log10(Pl[sel]), np.log10(Ps[sel]))[0, 1])
+                err = float(np.mean(np.abs(np.log10(Pl[sel] / Ps[sel]))))
+                rows.append(dict(modello=k, drive=float(row.drive), k=round(kk, 3), smorzamento=round(md.damping, 3),
+                                 picco_lineare_hz=round(float(fl), 2), picco_simulato_hz=round(float(fsm), 2),
+                                 correlazione_logPSD_2_30Hz=round(corr, 4), errore_medio_log10=round(err, 3),
+                                 std_osservata=float(ro.std()), tempo_s=round(time.time() - t0, 1)))
+                ax = axs[r, col]
+                ax.semilogy(f[f <= 40], Ps[f <= 40], color=LIGHT, lw=2.4, label="simulato (non lineare, 8 corse)")
+                ax.semilogy(f[f <= 40], Pl[f <= 40], color=INK, lw=1.4, ls="--", label="formula lineare")
+                ax.set_xlabel("frequenza (Hz)", fontsize=9); ax.set_ylabel(f"PSD di {c['ro']}", fontsize=9); clean(ax)
+                ax.set_title(f"{k}  smorzamento {md.damping:.3f}  (drive {row.drive:g})\n"
+                             f"r = {corr:.3f}, picchi {fl:.1f} / {fsm:.1f} Hz", loc="left", fontsize=9)
+                if r == 0 and col == 0:
+                    ax.legend(frameon=False, fontsize=8, loc="upper right")
     fig.savefig(FIG / "nodo_spettri_lineare_vs_simulato.png", dpi=160, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     df_lin = pd.DataFrame(rows)
     df_lin.to_csv(TAB / "nodo_lineare_vs_simulato.csv", index=False)
-    print(df_lin.to_string(index=False))
+    P.close()
 
     # ---- markdown riassuntivo --------------------------------------------------------------------------------
     def md_table(d):

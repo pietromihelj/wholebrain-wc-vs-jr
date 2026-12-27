@@ -6,6 +6,7 @@ Uso:
 Scrive in results/principio/figure/ e results/fit/<nome_run>/figure/.
 """
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -23,7 +24,7 @@ def main():
         s, a = pipeline.load_run(ROOT / "results/fit" / name / "grezzi")
         out = ROOT / "results/fit" / name / "figure"
         if s.get("error"):
-            print(name, "-", s["error"])
+            warnings.warn(f"{name}: {s['error']}")
             continue
         title = f"[{s['model'].upper()}, EEG = {s['observe']}]"
         plots.fig_spectrum_fit(out / "03_spettro_fit.png", a["freqs"], a["target_log"], a["model_log"], a["weights"], title_extra=title)

@@ -7,6 +7,8 @@ Un "run" e' una cartella `results/fit/<nome>/grezzi/` con `summary.json` (numeri
 from __future__ import annotations
 
 import json
+import time
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 
@@ -16,6 +18,7 @@ from . import connectivity, exploration, features, fitting, lemon, nulls, observ
 from .fitting import FitSpec, fit_group
 from .simulate import simulate_network
 from .synthetic import Anatomy
+from .progress import P, fmt_time
 
 ALPHA = (8.0, 13.0)
 DEFAULT_TRUTH = {"wc": dict(G=0.05, drive=1.8, time_scale=0.3, sigma_sim=2e-3),
@@ -137,15 +140,26 @@ def model_connectivity_of(spec: FitSpec, theta: dict, gain: float, floor: float,
 
 def analyse(spec: FitSpec, data: dict, workers: int = 1, maxiter: int = 40, popsize: int = 10, seed: int = 69, scan: int = 16,
             do_explore: bool = True, do_nulls: bool = True, explore_kw: dict | None = None, verbose: bool = True,
-            checkpoint=None, n_surrogates: int = 1, n_split: int = 0) -> dict:
+            checkpoint=None, n_surrogates: int = 1, n_split: int = 0, label: str | None = None, status_path=None) -> dict:
     """Fit di gruppo + connettivita' predetta + esplorazione + null. Ritorna dict serializzabile (arrays in `arrays`).
     `checkpoint(result, stage)` e' chiamato dopo OGNI passo (fit, esplorazione, ogni singolo null) con il risultato parziale:
     se il processo viene interrotto non si perde il lavoro gia' fatto (`summary["stage"]` dice a che punto era)."""
-    log = (lambda *a: print(*a, flush=True)) if verbose else (lambda *a: None)
     tgt, conn = data["target_log"], data["conn_data"]
-    log("fit...")
-    fit = fit_group(spec, tgt, seed=seed, maxiter=maxiter, popsize=popsize, workers=workers,
-                    scan_time_scale=scan if spec.bounds_preset == "wide" else 0)
+    do_split = bool(n_split) and "subject_log_psd" in data
+    sps = null_specs(spec, seed, n_surrogates) if do_nulls else {}
+    parts = ["fit principale"] + (["limiti del regime"] if do_explore else []) + (["split-half"] if do_split else []) + (
+        ["controlli nulli"] if do_nulls else [])
+
+    def part(name):
+        P.part(f"parte {parts.index(name) + 1} di {len(parts)}: {name}")
+
+    if verbose and label:                                     # barre di avanzamento (un passo = un fit)
+        P.open(label, 1 + do_explore + (n_split if do_split else 0) + max(len(sps) - 1, 0), status_path)
+    t0 = time.time()
+    part("fit principale")
+    with P.fit("fit principale"):
+        fit = fit_group(spec, tgt, seed=seed, maxiter=maxiter, popsize=popsize, workers=workers,
+                        scan_time_scale=scan if spec.bounds_preset == "wide" else 0)
     out: dict = dict(model=spec.model, observe=spec.node_kw.get("observe", "E" if spec.model == "wc" else "y1-y2"),
                      bounds_preset=spec.bounds_preset, weights=spec.weight_scheme, v=spec.v, n_regions=spec.anatomy.n,
                      n_channels=spec.n_ch, seed=seed, stuck_at_penalty=fit.stuck_at_penalty,
@@ -153,6 +167,8 @@ def analyse(spec: FitSpec, data: dict, workers: int = 1, maxiter: int = 40, pops
     arrays = dict(freqs=spec.freqs, target_log=tgt, conn_data=conn, weights=spec.weights)
     if fit.stuck_at_penalty:
         out["error"] = "nessuna soluzione stabile trovata"
+        P.note("nessuna soluzione stabile: mi fermo")
+        P.close()
         return dict(summary=out, arrays=arrays)
     out.update(theta=fit.theta, loss=fit.loss, gain=fit.gain, floor=fit.floor, floor_share=fit.floor_share, n_eval=fit.n_eval,
                description=exploration.describe_solution(spec, fit.theta))
@@ -160,33 +176,40 @@ def analyse(spec: FitSpec, data: dict, workers: int = 1, maxiter: int = 40, pops
     cm = model_connectivity_of(spec, fit.theta, fit.gain, fit.floor)
     arrays["conn_model"] = cm
     out["connectivity"] = connectivity.topography_similarity(conn, cm)
-    log(f"loss {fit.loss:.4g}, connettivita' r={out['connectivity']['pearson']:.3f}")
+    P.note(f"✓ fit principale   errore {fit.loss:.3g}   connettivita' r={out['connectivity']['pearson']:.2f}   ({fmt_time(time.time() - t0)})")
     out["stage"] = "fit"
     if checkpoint:
         checkpoint(dict(summary=out, arrays=arrays), "fit")
     if do_explore:
-        log("esplorazione dal minimo...")
-        ex = exploration.explore_from_minimum(spec, tgt, fit, workers=workers, **(explore_kw or {}))
+        part("limiti del regime")
+        with P.fit("limiti del regime", timed=False):
+            ex = exploration.explore_from_minimum(spec, tgt, fit, workers=workers, **(explore_kw or {}))
+        P.note("✓ limiti del regime")
         out["limits"] = exploration.limits_table(ex)
         out["explored"] = {k: {str(d): dict(rows=o["rows"], limit=o["limit"]) for d, o in dd.items()} for k, dd in ex.items()}
         out["stage"] = "esplorazione"
         if checkpoint:
             checkpoint(dict(summary=out, arrays=arrays), "esplorazione")
-    if n_split and "subject_log_psd" in data:
-        log("split-half...")
+    if do_split:
+        part("split-half")
         out["split_half"] = fitting.split_half_fit(
             spec, data["subject_log_psd"], n_split, seed, subject_conn=data.get("per_subject_conn"),
             conn_model=model_connectivity_of, maxiter=maxiter, popsize=popsize, workers=workers,
             scan_time_scale=scan if spec.bounds_preset == "wide" else 0)
         out["stage"] = "split-half"
+        held = [r["loss_B"] for r in out["split_half"] if not r["stuck"]]
+        P.note(f"✓ split-half   errore mediano sulla meta' non usata {np.median(held) if held else float('nan'):.3g}")
         if checkpoint:
             checkpoint(dict(summary=out, arrays=arrays), "split-half")
     if do_nulls:
-        log("null...")
+        part("controlli nulli")
         rows = []
         out["nulls"] = rows                              # si riempie passo passo (salvataggi parziali)
-        for name, sp in null_specs(spec, seed, n_surrogates).items():
-            f = fit if name == "modello completo" else fit_group(
+        for name, sp in sps.items():
+            base, _, k = name.partition(" #")
+            shown = f"{base} {k or 1} di {n_surrogates}" if f"{base} #2" in sps else base
+            with P.fit(shown) if name != "modello completo" else nullcontext():
+                f = fit if name == "modello completo" else fit_group(
                 sp, tgt, seed=seed, maxiter=maxiter, popsize=popsize, workers=workers, scan_time_scale=scan if spec.bounds_preset == "wide" else 0,
                 x0=np.array([fit.theta["G"], fit.theta["drive"], fit.theta["time_scale"]]))
             if f.stuck_at_penalty:
@@ -195,14 +218,16 @@ def analyse(spec: FitSpec, data: dict, workers: int = 1, maxiter: int = 40, pops
             c = model_connectivity_of(sp, f.theta, f.gain, f.floor)
             r = connectivity.topography_similarity(conn, c)["pearson"] if c is not None and np.ptp(c) > 0 else float("nan")
             rows.append(dict(nome=name, loss=f.loss, conn_pearson=r, G=f.theta["G"], drive=f.theta["drive"], time_scale=f.theta["time_scale"]))
-            log(f"  {name}: loss {f.loss:.4g}, conn r={r:.3f}")
             out["stage"] = f"null: {name}"
             out["nulls_summary"] = summarise_nulls(rows)
             if checkpoint:
                 checkpoint(dict(summary=out, arrays=arrays), name)
+    if do_nulls:
+        P.note("✓ controlli nulli")
     out["stage"] = "completato"
     if checkpoint:
         checkpoint(dict(summary=out, arrays=arrays), "completato")
+    P.close()
     return dict(summary=out, arrays=arrays)
 
 
