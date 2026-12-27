@@ -112,6 +112,9 @@ Scala fissa per dare significato a G (senza, C*10 e G/10 sono lo stesso modello;
 - **Null** (`src/nulls.py`): rimescolamento con scambio di archi (grado e distribuzione dei pesi conservati, relazione peso-distanza per rango; la forza per nodo NON e' conservata esattamente), geometrico exp(-d/lambda) con densita' opzionale, ritardi rimescolati/uniformi/nulli, gradiente permutato / spin (richiede centroidi sulla sfera, non ancora calcolati) / mappa postero-anteriore. Domanda aperta: scala dei pesi del null geometrico (i pesi ENIGMA sono gia' log: confrontare con exp(-d/lambda) richiede una scelta dichiarata).
 - **Ritardi in simulazione**: arrotondati a multipli di dt (minimo 1 passo); Heun usa l'input esatto al passo successivo perche' d>=1.
 
+### 2026-12-27 Accoppiamento JR controllato sul codice di The Virtual Brain
+TVB (`jansen_rit.py` + `coupling.SigmoidalJansenRit`, ramo master) fa come `src/network.py`: sigmoide della differenza ritardata y1-y2 di ogni regione sorgente, somma pesata dal connettoma, aggiunta nell'equazione di y4 (x A a); sigmoide con massimo 0,005/ms = 5/s, v0 6, r 0,56. David & Friston 2003 NON letto: non citarlo per questo.
+
 ### 2026-12-27 Modello e dati vanno misurati con la stessa finestra
 Le epoche da 2 s (Hann) allargano i picchi: su un nodo con picco stretto (smorzamento 0,01) lo spettro esatto e quello visto dalla finestra differivano di ~1,1 in log a 10 Hz. Il modello ora passa per la stessa finestra (`FitSpec.window_s`); errore contro il riferimento <0,5%, costo 2-3x.
 
