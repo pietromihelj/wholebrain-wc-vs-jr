@@ -152,6 +152,53 @@ def peak_frequency(freqs: np.ndarray, p: np.ndarray, band=(6.0, 14.0)) -> float:
     return float(freqs[m][np.argmax(p[m])])
 
 
+def hann_kernel(df: np.ndarray, window_s: float) -> np.ndarray:
+    """|trasformata di una finestra di Hann lunga `window_s`|^2 allo scarto di frequenza `df` (Hz), non normalizzata.
+    E' la "sfocatura" che la stima spettrale applica allo spettro vero: lobo principale largo +-2/window_s Hz."""
+    x = np.abs(np.asarray(df, float)) * window_s
+    den = 1.0 - x ** 2
+    near = np.abs(den) < 1e-6
+    out = np.sinc(x) / np.where(near, 1.0, den)
+    return np.where(near, 0.5, out) ** 2
+
+
+def windowed_spectrum(spectrum, freqs_out, window_s: float, step: float = 0.25, half_width: float = 4.0,
+                      tol: float = 0.25, levels: int = 6) -> np.ndarray:
+    """Spettro del MODELLO visto attraverso la stessa finestra di Hann usata sui dati (altrimenti i picchi stretti del
+    modello non sono confrontabili con quelli, allargati, delle epoche da 2 s).
+
+    `spectrum(f)` -> array (len(f), ...) reale (PSD) o complesso (cross-spettro, con gli ultimi due assi canale x canale).
+    La griglia parte con passo `step` e si infittisce dove la potenza cambia di piu' di `tol` (in log) tra due punti vicini,
+    cosi' un picco stretto (rete vicina a Hopf) non viene saltato. Frequenze negative: S(-f) ha la stessa potenza."""
+    freqs_out = np.asarray(freqs_out, float)
+    f = np.arange(0.0, freqs_out.max() + half_width + step, step)
+    S = spectrum(f)
+
+    def power(s):
+        d = s if s.ndim == 2 else np.einsum("fii->fi", s)
+        return np.log(np.abs(d) + 1e-300)
+
+    for _ in range(levels):
+        bad = np.where(np.abs(np.diff(power(S), axis=0)).max(axis=1) > tol)[0]
+        if bad.size == 0:
+            break
+        mid = 0.5 * (f[bad] + f[bad + 1])
+        f = np.concatenate([f, mid])
+        S = np.concatenate([S, spectrum(mid)])
+        order = np.argsort(f)
+        f, S = f[order], S[order]
+    q = np.zeros_like(f)                                   # pesi dei trapezi sulla griglia non uniforme
+    q[:-1] += np.diff(f) / 2
+    q[1:] += np.diff(f) / 2
+    Kp = hann_kernel(freqs_out[:, None] - f[None, :], window_s) * q
+    Kn = hann_kernel(freqs_out[:, None] + f[None, :], window_s) * q     # immagine delle frequenze negative
+    norm = (Kp + Kn).sum(axis=1)
+    if S.ndim == 2:
+        return ((Kp + Kn) @ S) / norm[:, None]
+    out = np.tensordot(Kp, S, axes=1) + np.tensordot(Kn, np.conj(S), axes=1)
+    return out / norm[:, None, None]
+
+
 def model_log_psd_on_grid(S_eeg_diag: np.ndarray) -> np.ndarray:
     """Log della PSD modello (n_freq, n_ch). Funzione banale ma esplicita: evita di confondere PSD lineare e log."""
     return np.log(S_eeg_diag)

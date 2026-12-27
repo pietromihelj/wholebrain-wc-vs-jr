@@ -1,7 +1,7 @@
 """Normalizzazione del connettoma: cosa cambia, per nodo, con tre scelte.
 
 Uso (dalla radice, ambiente `wholebrain`):  python scripts/plot_normalization.py
-Scrive results/figures/connettoma_normalizzazione.png. Il connettoma ENIGMA e' simmetrico: forza in ingresso = in uscita.
+Scrive results/anatomia/figure/connettoma_normalizzazione.png. Il connettoma ENIGMA e' simmetrico: forza in ingresso = in uscita.
 """
 from pathlib import Path
 
@@ -46,6 +46,7 @@ ax.grid(color=GRID, lw=0.5); ax.set_axisbelow(True)
 for sp in ("top", "right"):
     ax.spines[sp].set_visible(False)
 ax.set_title("B  La scala grezza è arbitraria", loc="left", fontsize=11)
-out = ROOT / "results/figures/connettoma_normalizzazione.png"
+(ROOT / "results/anatomia/figure").mkdir(parents=True, exist_ok=True)
+out = ROOT / "results/anatomia/figure/connettoma_normalizzazione.png"
 fig.savefig(out, dpi=170, bbox_inches="tight", facecolor="white")
 print("salvato", out)

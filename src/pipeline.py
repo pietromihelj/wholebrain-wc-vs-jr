@@ -1,7 +1,7 @@
 """Orchestrazione di un'analisi completa: dati (veri o sintetici) -> fit -> connettivita' -> esplorazione dal minimo -> null.
 
 Contiene la logica di `scripts/06_fit_baseline.py` (gli script restano sottili e questo e' testabile).
-Un "run" e' una cartella `results/runs/<nome>/` con `summary.json` (numeri e tabelle) e `arrays.npz` (matrici);
+Un "run" e' una cartella `results/fit/<nome>/grezzi/` con `summary.json` (numeri e tabelle) e `arrays.npz` (matrici);
 `scripts/07_make_figures.py` rilegge il run e disegna le figure.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import connectivity, exploration, features, fitting, nulls, observation
+from . import connectivity, exploration, features, fitting, lemon, nulls, observation
 from .fitting import FitSpec, fit_group
 from .simulate import simulate_network
 from .synthetic import Anatomy
@@ -55,7 +55,7 @@ def synthetic_recording(anatomy: Anatomy, model: str, truth: dict, freqs: np.nda
     tB, cB = feats(eeg[:, h:])
     w = features.fit_weights(freqs)
     d = tA - tB
-    return dict(target_log=tgt, conn_data=conn, fs=fs, truth=truth,
+    return dict(target_log=tgt, conn_data=conn, fs=fs, truth=truth, window_s=nper / fs,
                 spectrum_ceiling_loss=float((w[:, None] * d ** 2).sum() / d.shape[1]),
                 conn_ceiling=connectivity.topography_similarity(cA, cB)["pearson"])
 
@@ -67,7 +67,7 @@ def group_from_features(npz_path: str | Path, n_rep: int = 50, seed: int = 69) -
     lp, ic, freqs = z["log_psd"], z["imcoh"], z["freqs"]
     w = features.fit_weights(freqs)
     ceil = fitting.split_half_ceiling(lp, w, n_rep, seed)
-    return dict(target_log=lp.mean(0), conn_data=ic.mean(0), freqs=freqs, ch_names=list(z["ch_names"]),
+    return dict(target_log=lp.mean(0), conn_data=ic.mean(0), freqs=freqs, window_s=lemon.EPOCH_S, ch_names=list(z["ch_names"]),
                 subject_log_psd=lp, per_subject_conn=ic, spectrum_ceiling=ceil, spectrum_ceiling_loss=ceil["mean"],
                 conn_ceiling=connectivity.split_half_reproducibility(ic, n_rep, seed)["mean"])
 
@@ -75,7 +75,7 @@ def group_from_features(npz_path: str | Path, n_rep: int = 50, seed: int = 69) -
 # ----------------------------------------------------------------------------------------------
 # fit e controlli
 # ----------------------------------------------------------------------------------------------
-def null_specs(spec: FitSpec, seed: int = 69) -> dict[str, FitSpec]:
+def null_specs(spec: FitSpec, seed: int = 69, n_surrogates: int = 1) -> dict[str, FitSpec]:
     """Le versioni del modello con UN ingrediente tolto/rimescolato (stesso budget di fit, stessa normalizzazione)."""
     an = spec.anatomy
     C = an.C if spec.connectome is None else spec.connectome
@@ -88,7 +88,7 @@ def null_specs(spec: FitSpec, seed: int = 69) -> dict[str, FitSpec]:
     def v(**kw):
         return replace(spec, **kw)
 
-    return {
+    out = {
         "modello completo": spec,
         "connettoma rimescolato": v(connectome=nulls.shuffled_connectome(C, an.D, seed=seed)),
         "geometrico (stessa scala dei pesi)": v(connectome=nulls.geometric_connectome_matched(C, an.D)),
@@ -98,6 +98,32 @@ def null_specs(spec: FitSpec, seed: int = 69) -> dict[str, FitSpec]:
         "ritardi uniformi": v(delays_D=nulls.uniform_delays(an.D)),
         "nessun ritardo": v(delay_scale=0.0),
     }
+    for i in range(1, n_surrogates):                     # repliche dei null casuali ("nome #k")
+        out[f"connettoma rimescolato #{i + 1}"] = v(connectome=nulls.shuffled_connectome(C, an.D, seed=seed + i))
+        out[f"ritardi rimescolati #{i + 1}"] = v(delays_D=nulls.shuffled_delays(an.D, seed + i))
+    return out
+
+
+def summarise_nulls(rows: list[dict]) -> list[dict]:
+    """Una riga per tipo di null: mediana di loss e connettivita' sulle repliche; `p_loss` = p-value empirico
+    (quante repliche fittano almeno bene quanto il modello completo, con correzione +1), solo se le repliche sono > 1."""
+    groups: dict = {}
+    for r in rows:
+        groups.setdefault(r["nome"].split(" #")[0], []).append(r)
+    full = rows[0]["loss"] if rows else float("nan")
+
+    def med(g, k):
+        v = [r[k] for r in g if r.get(k) == r.get(k) and r.get(k) is not None]
+        return float(np.median(v)) if v else float("nan")
+
+    out = []
+    for name, g in groups.items():
+        row = dict(nome=name, loss=med(g, "loss"), conn_pearson=med(g, "conn_pearson"), repliche=len(g))
+        if len(g) > 1:
+            losses = np.array([r["loss"] for r in g if r["loss"] == r["loss"]])
+            row["p_loss"] = float(nulls.gradient_null_pvalue(full, losses, alternative="less"))
+        out.append(row)
+    return out
 
 
 def model_connectivity_of(spec: FitSpec, theta: dict, gain: float, floor: float, band=ALPHA) -> np.ndarray | None:
@@ -106,12 +132,12 @@ def model_connectivity_of(spec: FitSpec, theta: dict, gain: float, floor: float,
         net.fixed_point()
     except RuntimeError:
         return None
-    return connectivity.model_connectivity(net, spec.anatomy.L, gain, floor, band)
+    return connectivity.model_connectivity(net, spec.anatomy.L, gain, floor, band, window_s=spec.window_s)
 
 
 def analyse(spec: FitSpec, data: dict, workers: int = 1, maxiter: int = 40, popsize: int = 10, seed: int = 69, scan: int = 16,
             do_explore: bool = True, do_nulls: bool = True, explore_kw: dict | None = None, verbose: bool = True,
-            checkpoint=None) -> dict:
+            checkpoint=None, n_surrogates: int = 1, n_split: int = 0) -> dict:
     """Fit di gruppo + connettivita' predetta + esplorazione + null. Ritorna dict serializzabile (arrays in `arrays`).
     `checkpoint(result, stage)` e' chiamato dopo OGNI passo (fit, esplorazione, ogni singolo null) con il risultato parziale:
     se il processo viene interrotto non si perde il lavoro gia' fatto (`summary["stage"]` dice a che punto era)."""
@@ -146,11 +172,20 @@ def analyse(spec: FitSpec, data: dict, workers: int = 1, maxiter: int = 40, pops
         out["stage"] = "esplorazione"
         if checkpoint:
             checkpoint(dict(summary=out, arrays=arrays), "esplorazione")
+    if n_split and "subject_log_psd" in data:
+        log("split-half...")
+        out["split_half"] = fitting.split_half_fit(
+            spec, data["subject_log_psd"], n_split, seed, subject_conn=data.get("per_subject_conn"),
+            conn_model=model_connectivity_of, maxiter=maxiter, popsize=popsize, workers=workers,
+            scan_time_scale=scan if spec.bounds_preset == "wide" else 0)
+        out["stage"] = "split-half"
+        if checkpoint:
+            checkpoint(dict(summary=out, arrays=arrays), "split-half")
     if do_nulls:
         log("null...")
         rows = []
         out["nulls"] = rows                              # si riempie passo passo (salvataggi parziali)
-        for name, sp in null_specs(spec, seed).items():
+        for name, sp in null_specs(spec, seed, n_surrogates).items():
             f = fit if name == "modello completo" else fit_group(
                 sp, tgt, seed=seed, maxiter=maxiter, popsize=popsize, workers=workers, scan_time_scale=scan if spec.bounds_preset == "wide" else 0,
                 x0=np.array([fit.theta["G"], fit.theta["drive"], fit.theta["time_scale"]]))
@@ -162,6 +197,7 @@ def analyse(spec: FitSpec, data: dict, workers: int = 1, maxiter: int = 40, pops
             rows.append(dict(nome=name, loss=f.loss, conn_pearson=r, G=f.theta["G"], drive=f.theta["drive"], time_scale=f.theta["time_scale"]))
             log(f"  {name}: loss {f.loss:.4g}, conn r={r:.3f}")
             out["stage"] = f"null: {name}"
+            out["nulls_summary"] = summarise_nulls(rows)
             if checkpoint:
                 checkpoint(dict(summary=out, arrays=arrays), name)
     out["stage"] = "completato"

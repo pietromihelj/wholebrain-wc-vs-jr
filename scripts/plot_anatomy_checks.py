@@ -1,7 +1,7 @@
 """Figure dei controlli sull'anatomia: topografie del leadfield, distanze/ritardi, gradiente h.
 
 Uso (dalla radice, ambiente `wholebrain`):  python scripts/plot_anatomy_checks.py
-Legge data/external/{anatomy,enigma}; scrive results/figures/{leadfield_topografie,distanze_ritardi,gradiente_h}.png
+Legge data/external/{anatomy,enigma}; scrive results/anatomia/figure/{leadfield_topografie,distanze_ritardi,gradiente_h}.png
 """
 from pathlib import Path
 
@@ -15,7 +15,7 @@ from matplotlib.colors import LinearSegmentedColormap
 
 ROOT = Path(__file__).resolve().parents[1]
 A = ROOT / "data/external/anatomy"
-OUT = ROOT / "results/figures"
+OUT = ROOT / "results/anatomia/figure"
 OUT.mkdir(parents=True, exist_ok=True)
 INK, MUTED, GRID = "#1f2933", "#6b7785", "#e4e8ec"
 SEQ = LinearSegmentedColormap.from_list("seq", ["#dbe7f5", "#6fa0d6", "#1f5fa6", "#08306b"])

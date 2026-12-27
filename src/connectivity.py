@@ -41,10 +41,15 @@ def model_sensor_cross_spectrum(net, L: np.ndarray, freqs: np.ndarray, gain: flo
     return observation.sensor_cross_spectrum(regional_cross_spectrum(net, freqs), L, gain, floor)
 
 
-def model_connectivity(net, L, gain: float, floor: float, band=ALPHA, df: float = 0.5) -> np.ndarray:
+def model_connectivity(net, L, gain: float, floor: float, band=ALPHA, df: float = 0.5,
+                       window_s: float | None = None) -> np.ndarray:
     """Connettivita' immaginaria predetta (n_ch, n_ch). Usa una griglia fine nella banda (df Hz)."""
     freqs = np.arange(band[0], band[1] + 1e-9, df)
-    return imag_coherence_band(model_sensor_cross_spectrum(net, L, freqs, gain, floor), freqs, band)
+    def sensor(f):
+        return model_sensor_cross_spectrum(net, L, f, gain, floor)
+
+    S = sensor(freqs) if window_s is None else features.windowed_spectrum(sensor, freqs, window_s)
+    return imag_coherence_band(S, freqs, band)
 
 
 def data_connectivity(E: np.ndarray, fs: float, band=ALPHA) -> np.ndarray:

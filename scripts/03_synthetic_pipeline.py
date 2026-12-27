@@ -3,7 +3,7 @@
 Uso (dalla radice):
     python scripts/03_synthetic_pipeline.py --n 12 --T 120
 Non usa dati veri: se esistono i file in data/external/ non li carica (serve a verificare il CODICE, non a trarre
-conclusioni). Scrive results/tables/pipeline_sintetica.md e results/figures/pipeline_sintetica_<modello>.png.
+conclusioni). Scrive results/sintetico/report/pipeline_sintetica.md e results/sintetico/figure/pipeline_sintetica_<modello>.png.
 
 Passi per ciascun modello (wc, jr):
  1. anatomia sintetica, rete con parametri "veri" (G, drive, time_scale) e guadagno/fondo noti;
@@ -51,8 +51,8 @@ def main():
     ap.add_argument("--seed", type=int, default=69)
     ap.add_argument("--models", default="wc,jr")
     a = ap.parse_args()
-    (ROOT / "results/tables").mkdir(parents=True, exist_ok=True)
-    (ROOT / "results/figures").mkdir(parents=True, exist_ok=True)
+    for d in ("figure", "report"):
+        (ROOT / "results/sintetico" / d).mkdir(parents=True, exist_ok=True)
 
     an = synthetic_anatomy(n=a.n, n_channels=a.channels, seed=a.seed)
     lines = [f"# Pipeline sintetica (n={a.n} regioni, {a.channels} canali, T={a.T:.0f} s, seed={a.seed})", "",
@@ -112,10 +112,10 @@ def main():
         ax[1].set_title("dati sintetici (azzurro) vs fit (blu tratteggiato)")
         ax[1].set_xlabel("Hz")
         fig.tight_layout()
-        fig.savefig(ROOT / f"results/figures/pipeline_sintetica_{model}.png", dpi=130)
+        fig.savefig(ROOT / f"results/sintetico/figure/pipeline_sintetica_{model}.png", dpi=130)
         plt.close(fig)
         print(lines[-8:])
-    (ROOT / "results/tables/pipeline_sintetica.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (ROOT / "results/sintetico/report/pipeline_sintetica.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 
 

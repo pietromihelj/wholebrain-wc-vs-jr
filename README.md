@@ -30,6 +30,9 @@ python -m venv .venv
 .venv/Scripts/python scripts/03_synthetic_pipeline.py       # pipeline sintetica end-to-end
 .venv/Scripts/python scripts/04_nulls_synthetic.py          # protocollo dei null su dati sintetici
 ```
+Dopo l'estrazione LEMON (`05`): `06_fit_baseline.py --source lemon`, `07_make_figures.py <run>`,
+`08_recovery.py` (recupero dei parametri), `09_alpha_origin.py <run>` (alfa dal nodo o dalla rete).
+
 Dati veri (LEMON, ENIGMA, fsaverage) non sono nel repo: vedi `memory/teorica.md` e `scripts/00_build_anatomy.py`.
 
 ## Stato

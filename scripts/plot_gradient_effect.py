@@ -1,7 +1,7 @@
 """Cosa sposta il gradiente h: tau_i = tau_0 * exp(gamma * z_i), con z = h standardizzato sulle 68 regioni.
 
 Uso (dalla radice, ambiente `wholebrain`):  python scripts/plot_gradient_effect.py
-Scrive results/figures/gradiente_effetto_tau.png. Illustrazione: nel baseline gamma = 0 (tutte le regioni uguali).
+Scrive results/anatomia/figure/gradiente_effetto_tau.png. Illustrazione: nel baseline gamma = 0 (tutte le regioni uguali).
 """
 from pathlib import Path
 
@@ -52,6 +52,7 @@ cb.outline.set_visible(False); cb.ax.tick_params(length=0, labelsize=8)
 ax.set_title(f"B  Esempio con γ = {gam}: τ più lento = scuro", loc="left", fontsize=11)
 fig.text(0.02, -0.02, "Con γ = 0 tutte le regioni hanno τ = τ₀ (baseline). Con γ = 0.2 la regione più lenta ha τ circa 2 volte quella più veloce. "
          "La frequenza propria di una regione scala come 1/τ.", fontsize=8.5, color=MUTED)
-out = ROOT / "results/figures/gradiente_effetto_tau.png"
+(ROOT / "results/anatomia/figure").mkdir(parents=True, exist_ok=True)
+out = ROOT / "results/anatomia/figure/gradiente_effetto_tau.png"
 fig.savefig(out, dpi=170, bbox_inches="tight", facecolor="white")
 print("salvato", out)

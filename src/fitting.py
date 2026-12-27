@@ -21,7 +21,7 @@ from scipy.optimize import differential_evolution, minimize
 from . import diagnostics as dg
 from . import features, observation
 from .anatomy import normalize_connectome
-from .linear_spectra import regional_cross_spectrum
+from .linear_spectra import regional_cross_spectrum, transfer_matrix
 from .network import Network, gradient_time_scale
 from .synthetic import Anatomy
 
@@ -47,6 +47,7 @@ class FitSpec:
     connectome: np.ndarray | None = None         # connettoma ALTERNATIVO (null): se None usa anatomy.C
     delays_D: np.ndarray | None = None           # distanze ALTERNATIVE (null ritardi): se None usa anatomy.D
     delay_scale: float = 1.0
+    window_s: float | None = None                # finestra di Hann dei dati (s); None = spettro esatto
 
     def __post_init__(self):
         C = self.anatomy.C if self.connectome is None else self.connectome
@@ -104,8 +105,12 @@ def predict_psd_dyn(spec: FitSpec, G: float, drive: float, time_scale: float, ga
         return None, None
     if nz != 0:
         return None, None
-    S_x = regional_cross_spectrum(net, spec.freqs, y)
-    p = observation.component_psd(S_x, spec.anatomy.L)
+    L = spec.anatomy.L
+
+    def sensor(f):                                          # diag di L S_x L^T = 2 sum_j |(L Hx)_cj|^2
+        return 2.0 * (np.abs(L @ transfer_matrix(net, f, y)) ** 2).sum(axis=2)
+
+    p = sensor(spec.freqs) if spec.window_s is None else features.windowed_spectrum(sensor, spec.freqs, spec.window_s)
     if not np.all(np.isfinite(p)) or (p <= 0).any():
         return None, None
     return p, net
@@ -310,7 +315,8 @@ def split_half_ceiling(subject_log_psd: np.ndarray, weights: np.ndarray, n_rep: 
     return dict(mean=float(np.mean(losses)), sd=float(np.std(losses)), losses=np.array(losses))
 
 
-def split_half_fit(spec: FitSpec, subject_log_psd: np.ndarray, n_rep: int = 1, seed: int = 69, **fit_kw) -> list[dict]:
+def split_half_fit(spec: FitSpec, subject_log_psd: np.ndarray, n_rep: int = 1, seed: int = 69,
+                   subject_conn: np.ndarray | None = None, conn_model=None, **fit_kw) -> list[dict]:
     """Fit su meta' A e valutazione su meta' B (stessi parametri, g e floor RIFITTATI su B? NO: tenuti da A).
     Ritorna per ripetizione: loss su A, loss su B (con g e floor di A), loss A-vs-B dei dati (distanza di riferimento)."""
     rows = []
@@ -323,7 +329,14 @@ def split_half_fit(spec: FitSpec, subject_log_psd: np.ndarray, n_rep: int = 1, s
             continue
         lossB = float((w[:, None] * (fit.model_log_psd - tB) ** 2).sum() / tB.shape[1])
         dAB = float((w[:, None] * (tA - tB) ** 2).sum() / tA.shape[1])
-        rows.append(dict(rep=r, loss_A=fit.loss, loss_B=lossB, data_AB=dAB, stuck=False, **fit.theta))
+        row = dict(rep=r, loss_A=fit.loss, loss_B=lossB, data_AB=dAB, stuck=False, **fit.theta)
+        if subject_conn is not None and conn_model is not None:        # connettivita' mai vista dal fit (meta' B)
+            cm, cB = conn_model(spec, fit.theta, fit.gain, fit.floor), subject_conn[B].mean(0)
+            cA = subject_conn[A].mean(0)
+            iu = np.triu_indices_from(cB, 1)
+            row["conn_B"] = float(np.corrcoef(cm[iu], cB[iu])[0, 1]) if cm is not None and np.ptp(cm) > 0 else float("nan")
+            row["conn_AB"] = float(np.corrcoef(cA[iu], cB[iu])[0, 1])
+        rows.append(row)
     return rows
 
 

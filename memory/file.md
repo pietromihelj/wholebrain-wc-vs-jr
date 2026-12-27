@@ -13,7 +13,7 @@ Stato reale della repo:
 - `brief-claude-code-whole-brain-wc-jr.md` — brief completo del progetto (fonte delle decisioni).
 - `memory/` — questa memoria (tracciata in git).
 - `data/external/enigma/` — `sc_ctx.npy`, `sc_ctx_labels.txt`, `gradient_fc1_dk68.csv` (export da `export_tmp`); `data/external/anatomy/` — `leadfield_dk68.npy`, `centroids_mm.npy`, `distances_mm.npy`, `region_names.txt`, `channel_names.txt` (tutto non versionato).
-- `.gitignore` — esclude `data/raw|processed|external`, `main.pdf`, `results/runs|figures`, `.claude/`.
+- `.gitignore` — esclude `data/raw|processed|external`, `main.pdf`, `results/fit/*/grezzi/`, `results/**/*.png`, `.claude/`.
 - `main.pdf` — slide del corso, locale, non versionato.
 - `data/raw/lemon/nm000179/` — clone DataLad di LEMON (BIDS, raw BrainVision; non versionato). Per ogni soggetto: `sub-XXXXXX/eeg/*_task-resting_{eeg.vhdr,eeg.eeg,eeg.vmrk,channels.tsv,events.tsv}`.
 
@@ -22,13 +22,13 @@ Stato reale della repo:
 |---|---|---|
 | `src/anatomy.py` | etichette DK (nomi ENIGMA↔MNE), canali LEMON, leadfield regionale 61×68, centroidi, distanze | MNE `fsaverage`; usato da `scripts/00_build_anatomy.py` |
 | `scripts/00_build_anatomy.py` | salva leadfield/centroidi/distanze/nomi in `data/external/anatomy/` | `src/anatomy.py`, `data/external/enigma/sc_ctx_labels.txt`, `data/raw/lemon/nm000179` |
-| `scripts/plot_connectome.py` | figura del connettoma (matrice, rete, peso vs distanza) in `results/figures/` | `data/external/{enigma,anatomy}` |
+| `scripts/plot_connectome.py` | figura del connettoma (matrice, rete, peso vs distanza) in `results/anatomia/figure/` | `data/external/{enigma,anatomy}` |
 | `envs/wholebrain.yml`, `envs/export_tmp.yml` | ambienti conda (principale con torch cu130; temporaneo per export ENIGMA/BrainSpace) | — |
 | `configs/lemon_subjects_young.txt` | 143 soggetti giovani LEMON | download dati |
 | `scripts/plot_anatomy_checks.py`, `plot_gradient_effect.py`, `plot_normalization.py` | figure di controllo (topografie leadfield, distanze/ritardi, gradiente, effetto su tau, normalizzazione) | `data/external/*` |
-| `scripts/01_qc_subject.py` | QC di un soggetto LEMON: blocchi EC/EO, ampiezze, spettri, alfa; figure + tabelle in `results/{figures,tables}` | `data/raw/lemon/<sub>`, `events.tsv` (NON il .vmrk: codici rinumerati) |
+| `scripts/01_qc_subject.py` | QC di un soggetto LEMON: blocchi EC/EO, ampiezze, spettri, alfa; figure + tabelle in `results/qc_lemon/` | `data/raw/lemon/<sub>`, `events.tsv` (NON il .vmrk: codici rinumerati) |
 | `src/nodes.py` | nodi singoli WC e JR: punti fisso, Jacobiana, modi (frequenza, smorzamento), PSD lineare, simulazione (Heun stocastico / RK4), `time_scale` | usato da `scripts/02_single_node.py`, `tests/test_nodes.py` |
-| `scripts/02_single_node.py` | Milestone 1: biforcazioni, regimi, Hopf, mappa scala temporale, tracce, spettro lineare vs simulato; tabelle `results/tables/nodo_*.csv` e `nodo_singolo.md` | `src/nodes.py` |
+| `scripts/02_single_node.py` | Milestone 1: biforcazioni, regimi, Hopf, mappa scala temporale, tracce, spettro lineare vs simulato; tabelle `results/nodo_singolo/{tabelle,grezzi,report}/` | `src/nodes.py` |
 | `tests/test_anatomy.py`, `tests/test_nodes.py` | 16 test pytest (normalizzazione, punti fisso, time_scale, spettro lineare = simulato, integratore) | — |
 | `src/synthetic.py` | anatomia SINTETICA (`synthetic_anatomy`) per testare senza dati; `Anatomy` (C, D, L, centroidi, h); `load_real_anatomy`/`get_anatomy` leggono `data/external/` se esiste | tutto il resto |
 | `src/network.py` | rete di N nodi con ritardi: `Network` (modello, Cn, D, v, G, drive, time_scale scalare o (n,), sigma, delay_scale), punto fisso di rete (Newton + continuazione), Jacobiana a blocchi, `gradient_time_scale`; i nodi in `nodes.py` hanno ora `drift(y, inp)` e `coupling_output` | `nodes.py`; usato da linear_spectra/simulate/diagnostics/fitting |
@@ -46,10 +46,15 @@ Stato reale della repo:
 | `requirements.txt`, `.venv/` | ambiente Windows (senza conda): `python -m venv .venv` + `pip install -r requirements.txt` | — |
 
 ## Convenzioni di codice
+- `results/`: una cartella per esperimento (`anatomia/`, `qc_lemon/`, `nodo_singolo/`, `sintetico/`, `principio/`, `fit/<run>/`), dentro ognuna sottocartelle per tipo: `figure/`, `tabelle/`, `report/` (md), `grezzi/`.
 - Config esplicite (yaml), seed salvato in ogni run, nessun parametro magico (brief §13).
 - Stessa funzione di feature per EEG reale e simulato; unità dichiarate (s/ms, Hz, µV o arbitrarie).
 - Nomi che separano: anatomia / dinamica / osservazione.
 - Lingua dei commenti e della memoria: italiano.
+
+## Aggiunte 2026-12-27
+- `features.windowed_spectrum` (finestra dei dati applicata al modello; `FitSpec.window_s`, None = spettro esatto); `pipeline.summarise_nulls` e repliche dei null; `fitting.split_half_fit` anche con connettività della metà non usata.
+- `scripts/08_recovery.py` -> `results/recupero/`; `scripts/09_alpha_origin.py <run>` -> `results/fit/<run>/{tabelle,report,figure}/`.
 
 ## Aggiunte 2026-12-26 (parallelizzazione, connettivita', esplorazione, script, figure)
 | File | Cosa fa | Si connette a |
@@ -59,7 +64,7 @@ Stato reale della repo:
 | `src/pipeline.py` | `synthetic_recording` (EEG finto dalla simulazione non lineare), `group_from_features`, `null_specs`, `analyse` (fit + connettivita' + esplorazione + null), `save_run`/`load_run` | tutto |
 | `src/plots.py` | 8 figure esplicative con didascalia "Come leggerla" | `pipeline.py`, `nodes.py` |
 | `scripts/05_extract_lemon_features.py` | LEMON -> `data/processed/lemon_ec_features.npz` (log-PSD e connettivita' per soggetto) + report | `lemon.py` |
-| `scripts/06_fit_baseline.py` | fit completo su LEMON o sintetico (`--source`), `--observe E|E-I|both`, `--workers`; scrive `results/runs/<nome>/` | `pipeline.py` |
+| `scripts/06_fit_baseline.py` | fit completo su LEMON o sintetico (`--source`), `--observe E|E-I|both`, `--workers`; scrive `results/fit/<nome>/grezzi/` | `pipeline.py` |
 | `scripts/07_make_figures.py` | figure di principio + figure dei run | `plots.py`, `pipeline.py` |
 | `tests/test_connectivity_exploration.py`, `tests/test_pipeline_plots.py` | test di E-I, null geometrico, connettivita', workers, esplorazione, scansione, pipeline, figure, estrazione gruppo | — |
 Novita' nei file esistenti: `nodes.WilsonCowan.observe` ("E" o "E-I"); `nulls.geometric_connectome_matched` (stessa scala dei pesi); `fitting`: `FitSpec.bounds_preset` ("wide" default / "proposed"), `wide_bounds`, `spec_bounds`, `_Loss` serializzabile, `fit_group(workers, n_init_samples, scan_time_scale)`, `parallel_map`; config: `wide_bounds` in `models.yaml`. Su Windows i processi paralleli richiedono `if __name__ == "__main__"` negli script.

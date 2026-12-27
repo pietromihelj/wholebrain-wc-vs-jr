@@ -1,7 +1,7 @@
 """Figura del connettoma ENIGMA (DK 68): matrice, rete sui centroidi e peso vs distanza.
 
 Uso (dalla radice, ambiente `wholebrain`):  python scripts/plot_connectome.py
-Legge data/external/enigma e data/external/anatomy; scrive results/figures/connectome_enigma.png.
+Legge data/external/enigma e data/external/anatomy; scrive results/anatomia/figure/connectome_enigma.png.
 Un solo tono (blu chiaro -> scuro) per il peso: e' una grandezza, non una categoria.
 """
 import sys
@@ -90,7 +90,7 @@ ax.set_title("C  Peso contro distanza: gli archi forti sono vicini", loc="left",
 fig.text(0.02, 0.005, "Grigio = nessun arco; quadratini arancio = coppie omotopiche (stessa regione nei due emisferi). "
          "Cerchi del pannello B: più grande = nodo con più forza totale. Distanze tra centroidi sulla superficie white di fsaverage.",
          fontsize=8, color=MUTED)
-out = ROOT / "results/figures"
+out = ROOT / "results/anatomia/figure"
 out.mkdir(parents=True, exist_ok=True)
 fig.savefig(out / "connectome_enigma.png", dpi=200, bbox_inches="tight", facecolor="white")
 print("salvato", out / "connectome_enigma.png")

@@ -19,8 +19,8 @@ data/external/
 main.pdf
 
 # Risultati rigenerabili
-results/runs/
-results/figures/
+results/fit/*/grezzi/
+results/**/*.png
 
 # Python
 __pycache__/

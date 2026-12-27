@@ -49,4 +49,4 @@ nulls:                                                # costruzione in src/nulls
   connectome: [shuffled_degree_preserving, geometric_exp_decay]
   delays: [shuffled, uniform, none]
   gradient: [permutation, spin, posterior_anterior]
-  n_surrogates: 100                                   # PROPOSTA
+  n_surrogates: 20                                    # DECISO da Pietro (2026-12-27)

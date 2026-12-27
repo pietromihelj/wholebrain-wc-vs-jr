@@ -39,5 +39,8 @@ def fitspec_from_config(model: str, anatomy: Anatomy, cfg: dict | None = None, v
     kw = dict(model=model, anatomy=anatomy, v=float(base["anatomy"]["conduction_velocity_m_s"]),
               normalization=base["anatomy"]["connectome"]["normalization"], freqs=freqs,
               weight_scheme=fit["weights"], bounds=bounds, bounds_preset=preset, node_kw=dict(m["node"]), sigma=float(fit["sigma_dynamic"]))
+    over_node = over.pop("node_kw", None)                  # si SOMMA ai parametri del nodo (es. observe="E-I")
+    if over_node:
+        kw["node_kw"] = {**kw["node_kw"], **over_node}
     kw.update(over)
     return FitSpec(**kw)

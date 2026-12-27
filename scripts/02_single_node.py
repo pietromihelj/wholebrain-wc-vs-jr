@@ -2,8 +2,8 @@
 
 Uso (dalla radice, ambiente `wholebrain`):  python scripts/02_single_node.py
 Scrive:
-  results/figures/nodo_{biforcazioni,mappa_scala_temporale,tracce,spettri_lineare_vs_simulato}.png
-  results/tables/nodo_{scan_WC,scan_JR,regimi,hopf,scala_temporale,lineare_vs_simulato}.csv  e  nodo_singolo.md
+  results/nodo_singolo/figure/nodo_{biforcazioni,mappa_scala_temporale,tracce,spettri_lineare_vs_simulato}.png
+  results/nodo_singolo/{grezzi/nodo_scan_{WC,JR}.csv, tabelle/nodo_*.csv, report/nodo_singolo.md}
 
 Che cosa fa (in ordine):
  1. Scansione del drive (WC: P, JR: p): punti fisso, stabilita', frequenza e smorzamento relativo del modo
@@ -29,10 +29,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.nodes import JansenRit, WilsonCowan, with_params  # noqa: E402
 
-FIG = ROOT / "results/figures"
-TAB = ROOT / "results/tables"
+OUT = ROOT / "results/nodo_singolo"
+FIG, TAB, RAW, REP = OUT / "figure", OUT / "tabelle", OUT / "grezzi", OUT / "report"
 FIG.mkdir(parents=True, exist_ok=True)
 TAB.mkdir(parents=True, exist_ok=True)
+RAW.mkdir(parents=True, exist_ok=True)
+REP.mkdir(parents=True, exist_ok=True)
 INK, MUTED, GRID = "#1f2933", "#6b7785", "#e4e8ec"
 BLUE, ORANGE, LIGHT = "#1f5fa6", "#c2410c", "#6fa0d6"
 plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": INK, "axes.labelcolor": INK,
@@ -168,7 +170,7 @@ def main():
     for k in CFG:
         t0 = time.time()
         scans[k] = scan(k)
-        scans[k].round(5).to_csv(TAB / f"nodo_scan_{k}.csv", index=False)
+        scans[k].round(5).to_csv(RAW / f"nodo_scan_{k}.csv", index=False)
         labs[k] = label_regimes(scans[k])
         hopf += hopf_points(k, scans[k])
         print(f"[{k}] scansione {len(scans[k])} punti fisso in {time.time() - t0:.0f} s")
@@ -333,7 +335,7 @@ def main():
         r += [" | ".join(str(v) for v in x) for x in d.itertuples(index=False)]
         return "\n".join("| " + x + " |" for x in r)
 
-    (TAB / "nodo_singolo.md").write_text(
+    (REP / "nodo_singolo.md").write_text(
         "# Nodo singolo: WC vs JR\n\n## Regimi per intervallo di drive\n\n" + md_table(df_reg) +
         "\n\n## Punti di Hopf (ramo ad alta attivita')\n\n" + md_table(df_hopf) +
         "\n\n## Scala temporale necessaria per alfa / gamma\n\n" + md_table(df_scale) +

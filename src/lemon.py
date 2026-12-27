@@ -129,7 +129,7 @@ def load_subject_ec(sub_dir: str | Path, fs_target: float = FS_TARGET, band=BAND
                     z_thr: float = Z_THRESHOLD, montage: str = "fsaverage_1005") -> dict:
     """Soggetto -> epoche EC pulite. Passi (ogni scelta e' un argomento, nessuna nascosta):
     1. legge il BrainVision, VEOG = eog, tiene i 61 EEG;
-    2. segnala canali anomali sui dati NON filtrati (ampiezza e rumore 60-95 Hz) e li interpola (se richiesto;
+    2. segnala canali anomali sulle sole epoche EC NON filtrate (ampiezza e rumore 60-95 Hz) e li interpola (se richiesto;
        serve il montaggio per le posizioni) invece di eliminarli, cosi' tutti i soggetti hanno gli stessi 61 canali;
     3. riferimento medio sui 61 canali; filtro passa-banda `band`; resample a `fs_target`;
     4. epoche da 2 s dei blocchi EC (senza la prima di ogni blocco), rigetto per picco-picco.
@@ -144,7 +144,15 @@ def load_subject_ec(sub_dir: str | Path, fs_target: float = FS_TARGET, band=BAND
         raw.set_channel_types({"VEOG": "eog"})
     eeg = raw.copy().pick("eeg")
     eeg.set_montage(mne.channels.make_standard_montage(montage), verbose=False, on_missing="ignore")
-    bad = flag_bad_channels(eeg.get_data() * 1e6, eeg.info["sfreq"], z_thr)["bad"]
+    # canali anomali cercati SOLO nelle epoche a occhi chiusi (dati non filtrati): sull'intera registrazione i battiti
+    # di ciglia a occhi aperti e le pause fanno segnare canali frontali che in EC sono normali.
+    onsets, codes = read_events_tsv(ev_path)
+    onsets_ec = select_epoch_onsets(onsets, codes, EC_CODE) - onsets_to_first_samp_offset(eeg)
+    E_raw = cut_epochs(eeg.get_data() * 1e6, eeg.info["sfreq"], onsets_ec)
+    if not len(E_raw):
+        raise ValueError(f"{sub}: nessuna epoca a occhi chiusi")
+    bad = flag_bad_channels(np.concatenate(list(E_raw), axis=1), eeg.info["sfreq"], z_thr)["bad"]
+    del E_raw
     bad_names = [c for c, b in zip(eeg.ch_names, bad) if b]
     if interpolate_bad and bad_names:
         eeg.info["bads"] = bad_names
@@ -152,7 +160,6 @@ def load_subject_ec(sub_dir: str | Path, fs_target: float = FS_TARGET, band=BAND
     eeg.set_eeg_reference("average", projection=False, verbose=False)
     eeg.filter(band[0], band[1], verbose=False)
     eeg.resample(fs_target, verbose=False)
-    onsets, codes = read_events_tsv(ev_path)
     t0 = onsets_to_first_samp_offset(eeg)
     onsets_ec = select_epoch_onsets(onsets, codes, EC_CODE) - t0
     E = cut_epochs(eeg.get_data() * 1e6, eeg.info["sfreq"], onsets_ec)

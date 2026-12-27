@@ -5,12 +5,13 @@ Uso:
     python scripts/06_fit_baseline.py --source synthetic --model wc --workers -1
     # SU LEMON (dopo 05_extract_lemon_features.py e con data/external/ costruito)
     python scripts/06_fit_baseline.py --source lemon --model wc --observe both --workers -1
-Scrive results/runs/<nome>/{summary.json,arrays.npz}; le figure: python scripts/07_make_figures.py <nome>.
+Scrive results/fit/<nome>/grezzi/{summary.json,arrays.npz}; le figure: python scripts/07_make_figures.py <nome>.
 
 Opzioni utili: --bounds wide|proposed (default wide: scelta di Pietro), --skip-explore, --skip-nulls, --maxiter, --popsize.
 `--observe both` (solo WC) rifa' tutto con l'EEG = E e con l'EEG = E - I (sensibilita', brief 5.1).
 """
 import argparse
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -20,7 +21,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import pipeline  # noqa: E402
-from src.fitting import FitSpec  # noqa: E402
+from src.config import fitspec_from_config, load_configs  # noqa: E402
 from src.synthetic import load_real_anatomy, synthetic_anatomy  # noqa: E402
 
 
@@ -42,8 +43,15 @@ def main():
     ap.add_argument("--name", default=None)
     ap.add_argument("--skip-explore", action="store_true")
     ap.add_argument("--skip-nulls", action="store_true")
+    ap.add_argument("--variant", choices=["wc_slow", "wc_fast"], default=None, help="solo WC: limiti della scala temporale (brief 5.1)")
+    ap.add_argument("--surrogates", type=int, default=20, help="repliche dei null casuali (connettoma e ritardi rimescolati)")
+    ap.add_argument("--split-half", type=int, default=5, help="ripetizioni fit su meta' A / verifica su meta' B (solo LEMON)")
     a = ap.parse_args()
+    if a.variant and a.model != "wc":
+        ap.error("--variant vale solo per --model wc")
+    cfg = load_configs()
     freqs = np.arange(2.0, 30.01, 1.0)
+    commit = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     if a.model == "wc" and a.observe == "both":
         obs_list = ["E", "E-I"]
     elif a.model == "wc":
@@ -57,6 +65,8 @@ def main():
     for obs in obs_list:
         node_kw = {"observe": obs} if obs else {}
         name = a.name or f"{a.source}_{a.model}" + (f"_{obs}" if obs else "") + (f"_n{a.n}" if a.source == "synthetic" else "")
+        if a.variant and not a.name:
+            name += f"_{a.variant}"
         if a.name and len(obs_list) > 1:
             name = f"{a.name}_{obs}"
         t0 = time.time()
@@ -66,7 +76,8 @@ def main():
             data = pipeline.synthetic_recording(an, a.model, truth, freqs, T=a.sim_T, floor=a.floor, seed=a.seed, node_kw=node_kw)
         else:
             data = pipeline.group_from_features(a.features, seed=a.seed)
-        spec = FitSpec(model=a.model, anatomy=an, freqs=data.get("freqs", freqs), node_kw=node_kw, bounds_preset=a.bounds)
+        spec = fitspec_from_config(a.model, an, cfg, variant=a.variant, freqs=data.get("freqs", freqs), node_kw=node_kw,
+                                   bounds_preset=a.bounds, window_s=data.get("window_s"))
         def checkpoint(res, stage, name=name, t0=t0, data=data):
             """Salva il risultato parziale dopo ogni passo: un'interruzione non butta via il lavoro fatto."""
             if "ch_names" in data:
@@ -74,15 +85,16 @@ def main():
             if "subject_log_psd" in data:
                 res["arrays"]["subject_log_psd"] = data["subject_log_psd"]
                 res["arrays"]["spectrum_ceiling_losses"] = data["spectrum_ceiling"]["losses"]
-            pipeline.save_run(ROOT / "results/runs" / name, res,
-                              dict(source=a.source, elapsed_s=round(time.time() - t0, 1), truth=data.get("truth")))
+            pipeline.save_run(ROOT / "results/fit" / name / "grezzi", res,
+                              dict(source=a.source, elapsed_s=round(time.time() - t0, 1), truth=data.get("truth"),
+                                   git=commit, args=vars(a), config=cfg))
             print(f"[{name}] salvato (passo: {stage})", flush=True)
 
         res = pipeline.analyse(spec, data, workers=a.workers, maxiter=a.maxiter, popsize=a.popsize, seed=a.seed,
-                               do_explore=not a.skip_explore, do_nulls=not a.skip_nulls, checkpoint=checkpoint)
-        extra = dict(source=a.source, elapsed_s=round(time.time() - t0, 1), truth=data.get("truth"))
-        d = ROOT / "results/runs" / name
-        print(f"[{name}] fatto in {extra['elapsed_s']} s -> {d}", flush=True)
+                               do_explore=not a.skip_explore, do_nulls=not a.skip_nulls, checkpoint=checkpoint,
+                               n_surrogates=a.surrogates, n_split=a.split_half)
+        d = ROOT / "results/fit" / name / "grezzi"
+        print(f"[{name}] fatto in {time.time() - t0:.0f} s -> {d}", flush=True)
 
 
 if __name__ == "__main__":

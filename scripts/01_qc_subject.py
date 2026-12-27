@@ -2,8 +2,8 @@
 
 Uso (dalla radice, ambiente `wholebrain`):
     python scripts/01_qc_subject.py --subject sub-010003
-Scrive: results/figures/qc_<sub>_panoramica.png, qc_<sub>_spettri.png
-        results/tables/qc_<sub>_{riassunto,canali,blocchi}.csv  e  qc_<sub>.md
+Scrive: results/qc_lemon/figure/qc_<sub>_panoramica.png, qc_<sub>_spettri.png
+        results/qc_lemon/tabelle/qc_<sub>_{riassunto,canali,blocchi}.csv  e  report/qc_<sub>.md
 
 Questa NON e' la pipeline di preprocessing finale: serve a vedere se i dati sono quelli che ci aspettiamo.
 Per il QC: riferimento medio sui 61 canali EEG (VEOG escluso), epoche da 2 s (un marcatore ogni 2 s),
@@ -81,8 +81,8 @@ def main():
     a = ap.parse_args()
     sub = a.subject
     vhdr = ROOT / "data/raw/lemon" / sub / "eeg" / f"{sub}_task-resting_eeg.vhdr"
-    (ROOT / "results/figures").mkdir(parents=True, exist_ok=True)
-    (ROOT / "results/tables").mkdir(parents=True, exist_ok=True)
+    for d in ("figure", "tabelle", "report"):
+        (ROOT / "results/qc_lemon" / d).mkdir(parents=True, exist_ok=True)
 
     raw = mne.io.read_raw_brainvision(vhdr, preload=True, verbose=False)
     sf = raw.info["sfreq"]
@@ -192,16 +192,16 @@ def main():
         ("AFz: std / std mediana dei vicini", round(afz_std_ratio, 2)),
     ]
     df_sum = pd.DataFrame(summ, columns=["misura", "valore"])
-    T = ROOT / "results/tables"
+    T = ROOT / "results/qc_lemon/tabelle"
     df_sum.to_csv(T / f"qc_{sub}_riassunto.csv", index=False)
     df_ch.to_csv(T / f"qc_{sub}_canali.csv", index=False)
     df_blocks.round(2).to_csv(T / f"qc_{sub}_blocchi.csv", index=False)
-    (T / f"qc_{sub}.md").write_text("# QC " + sub + "\n\n" + md_table(df_sum) + "\n\n## Blocchi\n\n" +
+    (T.parent / "report" / f"qc_{sub}.md").write_text("# QC " + sub + "\n\n" + md_table(df_sum) + "\n\n## Blocchi\n\n" +
                                     md_table(df_blocks.round(1)) + "\n", encoding="utf-8")
     print(df_sum.to_string(index=False))
 
     # ---- figura 1: panoramica ---------------------------------------------------------------------
-    F = ROOT / "results/figures"
+    F = ROOT / "results/qc_lemon/figure"
     fig = plt.figure(figsize=(14, 9), facecolor="white")
     gs = fig.add_gridspec(3, 2, height_ratios=[0.45, 1.6, 1.4], hspace=0.55, wspace=0.18)
     ax = fig.add_subplot(gs[0, :])

@@ -1,18 +1,14 @@
 # Volatile — sessione corrente
 
-**Ultimo aggiornamento:** 2026-12-24 (ultimo stato: codice sintetico completo, push fatto)
+**Ultimo aggiornamento:** 2026-12-27
 
 > Cosa stiamo facendo ORA. Sempre caricato → tienilo corto (poche decine di righe).
 > Ciò che è concluso si promuove a `teorica.md`/`file.md` e si rimuove da qui.
 
-## In corso
-- Download LEMON giovani (143 soggetti, 92,3 GB) con `datalad get` dal clone in `data/raw/lemon/nm000179/`; lo lancia Pietro. Poi pulizia: solo `sub-*` giovani + README + dataset_description + CSV età (vedi `teorica.md`, 2026-12-23).
-- Connettoma ENIGMA: piano approvato da Pietro (vedi `teorica.md`), da eseguire dopo il download LEMON.
-
-## Deciso/discusso di recente
-- Solo giovani 20–35, lista in `configs/lemon_subjects_young.txt`. sub-010002 (anziano) da scartare.
-- Cartella `code/`, `.github/`, `.nemar/`, `participants.tsv/json` del clone: da eliminare (inutili).
-- Ambienti conda: `wholebrain` creato e verificato (torch 2.13.0+cu130, CUDA True, sm_120); `export_tmp` (temporaneo, in `envs/`) da verificare.
+## Ora (2026-12-27)
+- Fatto: canali anomali cercati solo in EC; finestra Hann 2 s applicata allo spettro del modello; `06` legge `configs/` e ha `--variant`, `--surrogates`, `--split-half`; script `08_recovery.py`, `09_alpha_origin.py`; estrazione LEMON lanciata (`data/processed/lemon_ec_features.npz`, report in `results/qc_lemon/report/`).
+- Prossimo: controllare il report dell'estrazione; `08_recovery.py` sull'anatomia vera (WC e JR, `--cross`); solo dopo i fit su LEMON.
+- DECISO da Pietro (2026-12-27): tau_I/tau_E = 1 per ora (stime più avanti se il modello regge); JR accoppiato con S(y1-y2) in p, da controllare in letteratura; soglie QC z=3, 150 uV, min 30 epoche; coerenza immaginaria alfa; 20 surrogati.
 
 ## Anatomia (fatta, vedi teorica.md 2026-12-24)
 - DK 68 + connettoma ENIGMA (valori così come sono) + leadfield 61×68 + distanze + gradiente DK68: costruiti in `data/external/`. Deciso: v = 5 m/s (sensibilità 3–10). Aperto: normalizzazione del connettoma (forza media in ingresso).
@@ -23,7 +19,7 @@
 - Poi: struttura repo e dipendenze Python, nodo singolo WC/JR con test.
 
 ## Figure di controllo (2026-12-24)
-- `scripts/plot_anatomy_checks.py` -> `results/figures/{leadfield_topografie,distanze_ritardi,gradiente_h}.png` (gitignorate, si rigenerano). `scripts/plot_connectome.py` -> `connectome_enigma.png`.
+- `scripts/plot_anatomy_checks.py` -> `results/anatomia/figure/{leadfield_topografie,distanze_ritardi,gradiente_h}.png` (gitignorate, si rigenerano). `scripts/plot_connectome.py` -> `connectome_enigma.png`.
 - Regola di Pietro: ogni controllo ha una figura; ogni termine tecnico (Conte69, fsLR, DK, leadfield, v) va spiegato in parole semplici quando lo uso come motivazione.
 - Pannello B del connettoma: frontalpole L/R sembrano isolati perche' i loro archi (10 e 16) sono tutti sotto la soglia top-25% (9,15; peso max 9,02/8,85). Non sono isolati nel connettoma. Stessa cosa per entorhinal L/R.
 - Gradiente: h standardizzato (z) prima di usare gamma (h grezzo va da -5,9 a +8,4, sd 4,1). Con gamma=0.2 il rapporto tau max/min tra regioni e' 2,0. corr(h, y anteriore-posteriore)=0,58: il gradiente e la mappa postero-anteriore (null concorrente del brief) sono parzialmente confusi, quindi il null e' necessario. Figura: `scripts/plot_gradient_effect.py`.
@@ -48,4 +44,4 @@
 - Decisioni APERTE per Pietro: (1) variabile EEG WC (E vs E-I) e tau_I/tau_E; (2) come accoppiare JR (S(y1-y2) in p, scelta mia) e confrontare G; (3) pesi in frequenza (proposta log_freq); (4) limiti dei parametri (proposte in `configs/models.yaml`); (5) soglie QC LEMON (canali: z>3, epoche p2p>150 uV; interpolare i canali anomali); (6) scala dei pesi del null geometrico; (7) soglia smorzamento per "risonanza rumorosa" (0,1).
 - Da fare quando ci sono i dati: `00_build_anatomy.py` + export ENIGMA per `data/external/`, QC su piu' soggetti, `load_subject_ec` su LEMON, centroidi sulla sfera per lo spin test, controllo che il formato di `gradient_fc1_dk68.csv` sia letto bene da `load_real_anatomy`.
 
-- REGOLA: run sintetici = solo verifica del codice, nessuna conclusione (tranne nodo singolo). I run `sint_wc68`/`sint_jr68` in results/runs non vanno interpretati.
+- REGOLA: run sintetici = solo verifica del codice, nessuna conclusione (tranne nodo singolo). I run `sint_wc68`/`sint_jr68` in results/fit non vanno interpretati.

@@ -6,7 +6,7 @@ esatto, quindi un null che pareggia sarebbe un fallimento del protocollo, non ru
 budget: connettoma vero, rimescolato (grado conservato), geometrico exp(-d/lambda), G=0, ritardi rimescolati,
 ritardi uniformi, nessun ritardo. Atteso: il modello vero ha loss ~0 e i null peggio, di quanto dipende dalla
 sensibilita' dello spettro a quell'ingrediente (puo' essere poca: e' un risultato, non un errore).
-Scrive results/tables/nulls_sintetici_<modello>.md.
+Scrive results/sintetico/report/nulls_sintetici_<modello>.md.
 """
 import argparse
 import sys
@@ -64,8 +64,8 @@ def main():
            "| ingrediente | loss | G | drive | time_scale | tempo (s) |", "| --- | --- | --- | --- | --- | --- |"]
     for n_, l, g, d, k, t, st in rows:
         out.append(f"| {n_}{' (nessuna soluzione stabile)' if st else ''} | {l:.3e} | {g:.4g} | {d:.4g} | {k:.4g} | {t:.0f} |")
-    (ROOT / "results/tables").mkdir(parents=True, exist_ok=True)
-    (ROOT / f"results/tables/nulls_sintetici_{a.model}.md").write_text("\n".join(out) + "\n", encoding="utf-8")
+    (ROOT / "results/sintetico/report").mkdir(parents=True, exist_ok=True)
+    (ROOT / f"results/sintetico/report/nulls_sintetici_{a.model}.md").write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

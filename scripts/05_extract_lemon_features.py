@@ -5,7 +5,7 @@ Uso (sul PC con i dati, dalla radice):
     python scripts/05_extract_lemon_features.py --limit 5             # prova su 5 soggetti
 Scrive data/processed/lemon_ec_features.npz  (non versionato) con:
     log_psd (soggetti, 29 frequenze, 61 canali), imcoh (soggetti, 61, 61), freqs, subjects, ch_names, n_epochs, bad
-e results/tables/lemon_features_report.md (soggetti usati/saltati, epoche, canali interpolati).
+e results/qc_lemon/report/lemon_features_report.md (soggetti usati/saltati, epoche, canali interpolati).
 
 Cosa fa per ogni soggetto (src/lemon.py): legge il BrainVision, interpola i canali anomali, riferimento medio, filtro 1-40 Hz,
 resample a 250 Hz, epoche da 2 s dei blocchi occhi chiusi (senza la prima di ogni blocco), scarta le epoche con picco-picco > 150 uV.
@@ -52,8 +52,8 @@ def main():
            f"- canali interpolati per soggetto: media {np.mean(n_bad):.1f}, max {max(n_bad)}"]
     if out["skipped"]:
         rep += ["", "## Saltati", ""] + [f"- {s}: {why}" for s, why in out["skipped"]]
-    (ROOT / "results/tables").mkdir(parents=True, exist_ok=True)
-    (ROOT / "results/tables/lemon_features_report.md").write_text("\n".join(rep) + "\n", encoding="utf-8")
+    (ROOT / "results/qc_lemon/report").mkdir(parents=True, exist_ok=True)
+    (ROOT / "results/qc_lemon/report/lemon_features_report.md").write_text("\n".join(rep) + "\n", encoding="utf-8")
     print("\n".join(rep))
     print("scritto", a.out)
 
