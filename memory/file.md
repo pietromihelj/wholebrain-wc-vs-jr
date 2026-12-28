@@ -57,6 +57,8 @@ Stato reale della repo:
 - `src/progress.py` (`P`): barre a due righe (totale + fit in corso, errore migliore) e `progresso.json`; no-op finché non si chiama `P.open`. Usato da 02, 03, 04, 05, 06 (`analyse(label=, status_path=)`), 08, 09. Lanciare con `OMP_NUM_THREADS=1` se `--workers -1`.
 - `features.windowed_spectrum` (finestra dei dati applicata al modello; `FitSpec.window_s`, None = spettro esatto); `pipeline.summarise_nulls` e repliche dei null; `fitting.split_half_fit` anche con connettività della metà non usata.
 - `scripts/08_recovery.py` (`--variant wc_slow|wc_fast` come i fit) -> `results/recupero/`; `scripts/09_alpha_origin.py <run>` -> `results/fit/<run>/{tabelle,report,figure}/`.
+- `scripts/10_formula_vs_simulation.py <run...>` (dopo 06): dati/formula/simulazione a 3 livelli di rumore, sincronia, zona stabile -> `results/fit/<run>/`; provato solo su risultati finti e simulazioni corte.
+- `scripts/11_full_picture.py <run...>` (dopo 06, senza rifittare): spettro e sincronia per banda (delta/theta/alfa/beta/tutto) con tetto e split-half -> `results/fit/<run>/{tabelle,report,figure}/quadro_completo.*`. Richiesta di Pietro: giudicare il modello sul quadro completo, non solo sull'alfa.
 - `scripts/run_fino_5.sh [notte] [N]`: recupero WC lento/veloce e fit LEMON (WC lento, WC veloce, JR) in fila; meta' processore se senza `notte`, riparte dal passo N.
 
 ## Aggiunte 2026-12-26 (parallelizzazione, connettivita', esplorazione, script, figure)

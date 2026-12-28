@@ -70,7 +70,13 @@ def group_from_features(npz_path: str | Path, n_rep: int = 50, seed: int = 69) -
     lp, ic, freqs = z["log_psd"], z["imcoh"], z["freqs"]
     w = features.fit_weights(freqs)
     ceil = fitting.split_half_ceiling(lp, w, n_rep, seed)
-    return dict(target_log=lp.mean(0), conn_data=ic.mean(0), freqs=freqs, window_s=lemon.EPOCH_S, ch_names=list(z["ch_names"]),
+    extra = {}
+    if "imcoh_full" in z.files:                              # sincronia a tutte le frequenze (verifica, non fittata)
+        full = z["imcoh_full"]
+        extra = dict(conn_data_freq=full.mean(0),
+                     conn_ceiling_freq=[connectivity.split_half_reproducibility(full[:, k], n_rep, seed)["mean"]
+                                        for k in range(full.shape[1])])
+    return dict(**extra, target_log=lp.mean(0), conn_data=ic.mean(0), freqs=freqs, window_s=lemon.EPOCH_S, ch_names=list(z["ch_names"]),
                 subject_log_psd=lp, per_subject_conn=ic, spectrum_ceiling=ceil, spectrum_ceiling_loss=ceil["mean"],
                 conn_ceiling=connectivity.split_half_reproducibility(ic, n_rep, seed)["mean"])
 
@@ -138,6 +144,17 @@ def model_connectivity_of(spec: FitSpec, theta: dict, gain: float, floor: float,
     return connectivity.model_connectivity(net, spec.anatomy.L, gain, floor, band, window_s=spec.window_s)
 
 
+def connectivity_by_freq(spec: FitSpec, theta: dict, gain: float, floor: float, data_freq: np.ndarray):
+    """(matrici del modello, correlazione coi dati) a ogni frequenza; (None, None) se la rete non ha punto fisso."""
+    net = spec.make_network(theta["G"], theta["drive"], theta["time_scale"], theta.get("gamma", 0.0))
+    try:
+        net.fixed_point()
+    except RuntimeError:
+        return None, None
+    cm = connectivity.model_connectivity_by_freq(net, spec.anatomy.L, gain, floor, spec.freqs, spec.window_s)
+    return cm, connectivity.similarity_by_freq(data_freq, cm)
+
+
 def analyse(spec: FitSpec, data: dict, workers: int = 1, maxiter: int = 40, popsize: int = 10, seed: int = 69, scan: int = 16,
             do_explore: bool = True, do_nulls: bool = True, explore_kw: dict | None = None, verbose: bool = True,
             checkpoint=None, n_surrogates: int = 1, n_split: int = 0, label: str | None = None, status_path=None) -> dict:
@@ -176,6 +193,11 @@ def analyse(spec: FitSpec, data: dict, workers: int = 1, maxiter: int = 40, pops
     cm = model_connectivity_of(spec, fit.theta, fit.gain, fit.floor)
     arrays["conn_model"] = cm
     out["connectivity"] = connectivity.topography_similarity(conn, cm)
+    if "conn_data_freq" in data:
+        cf, r = connectivity_by_freq(spec, fit.theta, fit.gain, fit.floor, data["conn_data_freq"])
+        if cf is not None:
+            arrays.update(conn_data_freq=data["conn_data_freq"], conn_model_freq=cf)
+            out.update(conn_by_freq=r, conn_ceiling_freq=data["conn_ceiling_freq"])
     P.note(f"✓ fit principale   errore {fit.loss:.3g}   connettivita' r={out['connectivity']['pearson']:.2f}   ({fmt_time(time.time() - t0)})")
     out["stage"] = "fit"
     if checkpoint:
@@ -217,7 +239,8 @@ def analyse(spec: FitSpec, data: dict, workers: int = 1, maxiter: int = 40, pops
                 continue
             c = model_connectivity_of(sp, f.theta, f.gain, f.floor)
             r = connectivity.topography_similarity(conn, c)["pearson"] if c is not None and np.ptp(c) > 0 else float("nan")
-            rows.append(dict(nome=name, loss=f.loss, conn_pearson=r, G=f.theta["G"], drive=f.theta["drive"], time_scale=f.theta["time_scale"]))
+            by_f = connectivity_by_freq(sp, f.theta, f.gain, f.floor, data["conn_data_freq"])[1] if "conn_data_freq" in data else None
+            rows.append(dict(nome=name, loss=f.loss, conn_pearson=r, G=f.theta["G"], drive=f.theta["drive"], time_scale=f.theta["time_scale"], conn_by_freq=by_f))
             out["stage"] = f"null: {name}"
             out["nulls_summary"] = summarise_nulls(rows)
             if checkpoint:

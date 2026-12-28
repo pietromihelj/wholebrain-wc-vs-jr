@@ -1,18 +1,17 @@
 # Volatile — sessione corrente
 
-**Ultimo aggiornamento:** 2026-12-28
+**Ultimo aggiornamento:** 2026-12-29
 
 > Cosa stiamo facendo ORA. Sempre caricato → tienilo corto (poche decine di righe).
 > Ciò che è concluso si promuove a `teorica.md`/`file.md` e si rimuove da qui.
 
-## Dove siamo (2026-12-28)
-- Codice completo fino al fit, con barre e log. Test veloci non rilanciati dopo il log e `--variant`; `04` non riprovato dopo le barre.
-- Recupero con limiti larghi fatto per WC e JR (esito in teorica.md).
-- Dataset LEMON pronto: `data/processed/lemon_ec_features.npz` (solo su questo PC, gitignorato). Nessun fit su dati veri.
+## Dove siamo (2026-12-29)
+- `run_fino_5.sh` completato. Errore fit LEMON: JR 0,327, WC veloce 0,360, WC lento 0,438 (tetto 0,014); sincronia modello-dati r circa 0,08 (tetto 0,97). Provvisorio: formula non ancora controllata con la simulazione.
+- Test veloci: 81 passati (2026-12-29).
 
 ## Prossimo (in ordine)
-1. `bash scripts/run_fino_5.sh`: recupero `wc_slow`/`wc_fast` e tre fit LEMON; poi guardare i risultati.
-2. `07` (figure) e `09` (origine dell'alfa).
+1. `bash scripts/run_analisi.sh`: formula contro simulazione (`10`), figure (`07`), quadro per banda (`11`), origine dell'alfa (`09`). Non ancora lanciato.
+2. Controllare il drive di JR (315,696, quasi la Hopf del nodo isolato 315,7): possibile muro creato dal codice, non verificato.
 3. Null completi (20 surrogati) di notte: stima non misurata 15-20 h o piu' per modello. Poi EEG di WC da `E-I`.
 
 ## Decisioni di Pietro (2026-12-27)

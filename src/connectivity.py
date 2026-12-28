@@ -52,6 +52,24 @@ def model_connectivity(net, L, gain: float, floor: float, band=ALPHA, df: float 
     return imag_coherence_band(S, freqs, band)
 
 
+def model_connectivity_by_freq(net, L, gain: float, floor: float, freqs, window_s: float | None = None) -> np.ndarray:
+    """|coerenza immaginaria| predetta a ogni frequenza della griglia (n_f, n_ch, n_ch), diagonale 0."""
+    def sensor(f):
+        return model_sensor_cross_spectrum(net, L, f, gain, floor)
+
+    freqs = np.asarray(freqs, float)
+    S = sensor(freqs) if window_s is None else features.windowed_spectrum(sensor, freqs, window_s)
+    ic = features.abs_imag_coherence(S)
+    ic[:, np.arange(ic.shape[1]), np.arange(ic.shape[1])] = 0.0
+    return ic
+
+
+def similarity_by_freq(A: np.ndarray, B: np.ndarray) -> list[float]:
+    """Correlazione (Pearson) delle topografie, una per frequenza; nan se una delle due e' costante."""
+    return [topography_similarity(a, b)["pearson"] if np.ptp(a) > 0 and np.ptp(b) > 0 else float("nan")
+            for a, b in zip(A, B)]
+
+
 def data_connectivity(E: np.ndarray, fs: float, band=ALPHA) -> np.ndarray:
     """Connettivita' immaginaria dai dati: epoche (n_ep, n_ch, n_samp) di UN soggetto (o di un gruppo concatenato)."""
     f, S = features.epochs_cross_spectrum(E, fs)

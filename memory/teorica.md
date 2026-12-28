@@ -124,6 +124,9 @@ Non e' bayesiana: minimo dell'errore sul log-spettro (scansione di k, evoluzione
 ### 2026-12-27 Estrazione LEMON completa
 140 soggetti su 143; epoche buone per soggetto: mediana 230, min 62; canali interpolati media 2,7, max 12. Esclusi: sub-010126 (nessuna epoca a occhi chiusi), sub-010203 (manca `events.tsv`), sub-010321 (16 epoche buone). Contenuto: `log_psd` (140 x 29 frequenze x 61 canali), `imcoh` (140 x 61 x 61). Report: `results/qc_lemon/report/lemon_features_report.md`.
 
+### 2026-12-28 Pulizia EEG rivista (decisione di Pietro) e sincronia a tutte le frequenze
+I canali anomali si cercavano sul grezzo col riferimento FCz: falsi allarmi (FC1/FC2 "piatti", frontali per derive lente). Ora: passa-alto 1 Hz + riferimento medio per la ricerca; ICA che toglie le componenti con |r| > 0,5 con VEOG (max 3; soglie non ottimizzate, componenti orizzontali possono restare). Nuova estrazione: 140 soggetti, interpolati media 1,7 (prima 2,7), 1 componente occhi a testa; frontali 2-4 Hz a 0,56 di prima, occipitali alfa invariati (0,99). Sincronia: split-half r 0,61-0,94 tra 2 e 30 Hz (salvata in `imcoh_full`; confronto col modello per frequenza, NON nel fit). Dubbio residuo: PO8/PO9/PO10 sostituiti in 13-19 soggetti, causa non controllata.
+
 ### 2026-12-24 Avvertenze sull'anatomia
 - Nella figura del connettoma i frontalpole (e entorinali) sembrano isolati solo perché i loro archi stanno sotto la soglia di disegno (top 25%).
 - Il gradiente h (standardizzato prima di usare gamma) correla 0,58 con la posizione antero-posteriore: il null postero-anteriore è quindi necessario.
@@ -140,3 +143,13 @@ Le epoche da 2 s (Hann) allargano i picchi: su un nodo con picco stretto (smorza
 - **Con limiti larghi la DE da sola si blocca in valli sbagliate** (WC: time_scale ~3, loss 3,07 contro 1e-16 della soluzione vera; JR no). Rimedio: `scan_time_scale` = scansione log della scala temporale con (G, drive) ottimizzati per ciascun valore, i migliori diventano la popolazione iniziale. Con questo WC e JR ritrovano la soluzione vera con limiti larghi (rete 10 regioni, ~1 min).
 - **Connettivita'** (`src/connectivity.py`): analitica, zero a G=0 per costruzione, positiva e molto piu' grande con i ritardi che senza; su sintetici piccoli la topografia coincide con la simulazione (test lento). Il livello assoluto non si confronta (dipende dal fondo).
 - **Costo**: 68 regioni, un null rifittato ~10 min con 10 processi; analisi completa (fit + esplorazione + 7 null) ~1-1,5 h per modello. La suite lenta con CPU occupata ha richiesto 42 min per 4 test.
+
+### 2026-12-28 Controllo formula vs simulazione (codice pronto: `scripts/10_formula_vs_simulation.py`; da lanciare dopo i fit)
+Il fit usa SOLO la formula lineare, quindi i parametri trovati sono i migliori per la formula. Con quegli stessi parametri si confrontano tre spettri: D = dati, F = formula, S = simulazione della rete completa (stessi elettrodi, stessa finestra di 2 s).
+- F contro S (non usa i dati): la formula è giusta lì? S contro D: il modello vero somiglia ai dati? F contro D: errore minimizzato dal fit.
+- Lettura: F-S piccolo e F-D piccolo = bene; F-S piccolo e F-D grande = il modello non fitta (solo nella zona stabile); F-S grande = i parametri non valgono per il modello, va rifinito simulando attorno al punto, prima di giudicare il modello.
+- "Piccolo" (soglie proposte): F-S < 1/10 di F-D e vicino al rumore di simulazione (~0,001); F-D vicino alla differenza tra due metà dei soggetti. Più figura dei tre spettri sovrapposti.
+- Durata simulazione: 2000 s (1000 pezzi), rumore nell'errore ~0,001; stima da 10 s cronometrati su 68 regioni, 1 thread: WC ~5 min, JR ~6 min.
+- Da decidere: ampiezza del rumore sigma nella simulazione (il guadagno g la assorbe): provare 2-3 livelli e vedere da quale la formula si rompe.
+- Zona stabile: (a) frazione dei limiti stabile (griglia G, spinta, k; script da scrivere); (b) distanza della soluzione dal confine (conta di più; l'esplorazione di 06 dovrebbe già darla). Soluzione sul confine -> simulare anche appena oltre.
+- Rifare tutto il fit simulando costerebbe ~500 volte di più per prova: non conviene, semmai rifinitura locale.

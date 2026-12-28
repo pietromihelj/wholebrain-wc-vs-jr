@@ -161,6 +161,20 @@ def fig_connectivity(path, conn_data, conn_model, ch_names=None, ceiling=None, n
             "Il livello assoluto non si confronta (dipende dal fondo), solo la topografia.")
 
 
+def fig_connectivity_by_freq(path, freqs, model_r, ceiling_r):
+    """Somiglianza modello-dati della sincronia, frequenza per frequenza, contro il tetto dei dati."""
+    fig, ax = plt.subplots(figsize=(10, 4.6))
+    ax.plot(freqs, ceiling_r, color=MUTED, lw=2, label="tetto: dati metà A contro dati metà B")
+    ax.plot(freqs, model_r, color=C_MODEL, lw=2.4, marker="o", ms=4, label="modello contro dati")
+    ax.axvspan(8, 13, color=MUTED, alpha=0.12, lw=0)
+    ax.axhline(0, color=INK, lw=0.6)
+    ax.set_xlabel("frequenza (Hz)"); ax.set_ylabel("correlazione della topografia (Pearson)")
+    ax.legend(frameon=False); _clean(ax)
+    _finish(fig, path, "La sincronia tra elettrodi a tutte le frequenze (non usata nel fit)",
+            "a ogni frequenza si chiede se le coppie di elettrodi più sincrone nei dati lo sono anche nel modello. "
+            "Più la linea è vicina al tetto, meglio è. La fascia grigia è l'alfa.")
+
+
 def fig_exploration(path, explored: dict, theta: dict):
     """Allontanamento dal minimo: loss e frequenza del picco in funzione di ciascun parametro; limiti dove lo stato cambia."""
     keys = [k for k in ("G", "drive", "time_scale", "gamma") if k in explored]

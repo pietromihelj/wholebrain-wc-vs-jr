@@ -34,3 +34,7 @@ __pycache__/
 .claude/
 results/log/
 progresso.json
+
+# Figure della presentazione (rigenerate da presentazione/build.py e figures_en.py) e file temporanei di Office
+presentazione/img/
+~$*

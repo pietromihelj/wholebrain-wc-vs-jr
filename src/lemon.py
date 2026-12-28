@@ -26,6 +26,9 @@ FS_TARGET = 250.0
 BAND_FILTER = (1.0, 40.0)           # PROPOSTA (QC): l'analisi spettrale usa 2-30 Hz
 PTP_THRESHOLD_UV = 150.0            # PROPOSTA (QC): epoche con picco-picco > 150 uV su un canale
 Z_THRESHOLD = 3.0                   # PROPOSTA (QC): soglia z robusta per canali anomali
+DETECT_HP_HZ = 1.0                  # i canali anomali si cercano senza derive lente
+EOG_CORR_THRESHOLD = 0.5            # componente ICA "degli occhi" se |r| con VEOG (1-10 Hz) supera questo
+EOG_MAX_COMPONENTS = 3
 
 
 # ----------------------------------------------------------------------------------------------
@@ -83,6 +86,15 @@ def flag_bad_channels(X_uv: np.ndarray, fs: float, z_thr: float = Z_THRESHOLD, h
     return dict(z_amp=z_amp, z_hf=z_hf, bad=(np.abs(z_amp) > z_thr) | (z_hf > z_thr))
 
 
+def find_bad_channels(X_uv: np.ndarray, fs: float, z_thr: float = Z_THRESHOLD) -> np.ndarray:
+    """Maschera dei canali anomali su dati gia' passati al passa-alto, in due giri di riferimento medio:
+    il primo sulla media di tutti, il secondo sulla media dei soli canali buoni (un canale molto rumoroso non
+    contamina gli altri). Senza riferimento medio, i canali vicini a FCz sembrano "piatti" senza esserlo."""
+    bad = flag_bad_channels(average_reference(X_uv), fs, z_thr)["bad"]
+    good_mean = X_uv[~bad].mean(axis=0, keepdims=True)
+    return flag_bad_channels(X_uv - good_mean, fs, z_thr)["bad"]
+
+
 def reject_epochs_ptp(E: np.ndarray, thr_uv: float = PTP_THRESHOLD_UV) -> np.ndarray:
     """Maschera (n_ep,) delle epoche tenute: nessun canale supera `thr_uv` picco-picco."""
     ptp = E.max(axis=2) - E.min(axis=2)
@@ -124,47 +136,76 @@ def read_events_tsv(path: str | Path) -> tuple[np.ndarray, np.ndarray]:
     return df.onset.to_numpy(float), df.trial_type.map(EVENT_TYPES).to_numpy(int)
 
 
+def remove_eye_components(raw, onsets_s: np.ndarray, n_interp: int, corr_thr: float = EOG_CORR_THRESHOLD,
+                          seed: int = 69) -> list[float]:
+    """ICA sui blocchi (occhi chiusi e aperti: gli ammiccamenti aiutano a isolare la sorgente), toglie da `raw` (modificato
+    sul posto) le componenti che seguono il canale VEOG. Ritorna le |r| delle componenti tolte."""
+    import mne
+    picks = mne.pick_types(raw.info, eeg=True, eog=True)
+    ep = cut_epochs(raw.get_data(picks=picks), raw.info["sfreq"], onsets_s)
+    seg = mne.io.RawArray(np.concatenate(list(ep), axis=1), mne.pick_info(raw.info, picks), verbose=False)
+    n_eeg = len(mne.pick_types(seg.info, eeg=True))
+    ica = mne.preprocessing.ICA(n_components=max(min(30, n_eeg - n_interp - 1), 2), method="fastica", random_state=seed, max_iter=500)
+    ica.fit(seg, picks="eeg", verbose=False)
+    S = ica.get_sources(seg).get_data()
+    veog = seg.get_data(picks="eog")[0]
+    Z = mne.filter.filter_data(np.vstack([S, veog]), raw.info["sfreq"], 1.0, 10.0, verbose=False)
+    r = np.abs(np.corrcoef(Z)[-1, :-1])
+    out = [int(i) for i in np.argsort(r)[::-1][:EOG_MAX_COMPONENTS] if r[i] > corr_thr]
+    if out:
+        ica.apply(raw, exclude=out, verbose=False)
+    return [float(r[i]) for i in out]
+
+
 def load_subject_ec(sub_dir: str | Path, fs_target: float = FS_TARGET, band=BAND_FILTER,
                     interpolate_bad: bool = True, ptp_thr_uv: float = PTP_THRESHOLD_UV,
-                    z_thr: float = Z_THRESHOLD, montage: str = "fsaverage_1005") -> dict:
+                    z_thr: float = Z_THRESHOLD, montage: str = "fsaverage_1005", remove_eyes: bool = True) -> dict:
     """Soggetto -> epoche EC pulite. Passi (ogni scelta e' un argomento, nessuna nascosta):
-    1. legge il BrainVision, VEOG = eog, tiene i 61 EEG;
-    2. segnala canali anomali sulle sole epoche EC NON filtrate (ampiezza e rumore 60-95 Hz) e li interpola (se richiesto;
-       serve il montaggio per le posizioni) invece di eliminarli, cosi' tutti i soggetti hanno gli stessi 61 canali;
+    1. legge il BrainVision, VEOG = eog, tiene i 61 EEG + VEOG;
+    2. cerca i canali anomali sulle epoche EC con passa-alto 1 Hz e riferimento medio (`find_bad_channels`) e li
+       interpola (serve il montaggio) invece di eliminarli, cosi' tutti i soggetti hanno gli stessi 61 canali;
     3. riferimento medio sui 61 canali; filtro passa-banda `band`; resample a `fs_target`;
-    4. epoche da 2 s dei blocchi EC (senza la prima di ogni blocco), rigetto per picco-picco.
-    Ritorna dict(E=(n_ep, n_ch, n_samp) uV, fs, ch_names, bad, n_total, n_kept, subject)."""
+    4. ICA: toglie le componenti che seguono il canale degli occhi (`remove_eye_components`);
+    5. epoche da 2 s dei blocchi EC (senza la prima di ogni blocco), rigetto per picco-picco.
+    Ritorna dict(E=(n_ep, n_ch, n_samp) uV, fs, ch_names, bad, eye_r, n_total, n_kept, subject)."""
     import mne
     sub_dir = Path(sub_dir)
     sub = sub_dir.name
     vhdr = next(sub_dir.glob("eeg/*_task-resting_eeg.vhdr"))
     ev_path = next(sub_dir.glob("eeg/*_task-resting_events.tsv"))
     raw = mne.io.read_raw_brainvision(vhdr, preload=True, verbose=False)
-    if "VEOG" in raw.ch_names:
+    has_eog = "VEOG" in raw.ch_names
+    if has_eog:
         raw.set_channel_types({"VEOG": "eog"})
-    eeg = raw.copy().pick("eeg")
-    eeg.set_montage(mne.channels.make_standard_montage(montage), verbose=False, on_missing="ignore")
-    # canali anomali cercati SOLO nelle epoche a occhi chiusi (dati non filtrati): sull'intera registrazione i battiti
-    # di ciglia a occhi aperti e le pause fanno segnare canali frontali che in EC sono normali.
+    raw.set_montage(mne.channels.make_standard_montage(montage), verbose=False, on_missing="ignore")
     onsets, codes = read_events_tsv(ev_path)
-    onsets_ec = select_epoch_onsets(onsets, codes, EC_CODE) - onsets_to_first_samp_offset(eeg)
-    E_raw = cut_epochs(eeg.get_data() * 1e6, eeg.info["sfreq"], onsets_ec)
-    if not len(E_raw):
-        raise ValueError(f"{sub}: nessuna epoca a occhi chiusi")
-    bad = flag_bad_channels(np.concatenate(list(E_raw), axis=1), eeg.info["sfreq"], z_thr)["bad"]
-    del E_raw
-    bad_names = [c for c, b in zip(eeg.ch_names, bad) if b]
-    if interpolate_bad and bad_names:
-        eeg.info["bads"] = bad_names
-        eeg.interpolate_bads(reset_bads=True, verbose=False)
-    eeg.set_eeg_reference("average", projection=False, verbose=False)
-    eeg.filter(band[0], band[1], verbose=False)
-    eeg.resample(fs_target, verbose=False)
-    t0 = onsets_to_first_samp_offset(eeg)
+    t0 = onsets_to_first_samp_offset(raw)
     onsets_ec = select_epoch_onsets(onsets, codes, EC_CODE) - t0
-    E = cut_epochs(eeg.get_data() * 1e6, eeg.info["sfreq"], onsets_ec)
+    eeg_picks = mne.pick_types(raw.info, eeg=True)
+    ch_names = [raw.ch_names[i] for i in eeg_picks]
+    hp = mne.filter.filter_data(raw.get_data(picks=eeg_picks), raw.info["sfreq"], DETECT_HP_HZ, None, verbose=False)
+    E_det = cut_epochs(hp * 1e6, raw.info["sfreq"], onsets_ec)
+    del hp
+    if not len(E_det):
+        raise ValueError(f"{sub}: nessuna epoca a occhi chiusi")
+    bad = find_bad_channels(np.concatenate(list(E_det), axis=1), raw.info["sfreq"], z_thr)
+    del E_det
+    bad_names = [c for c, b in zip(ch_names, bad) if b]
+    if interpolate_bad and bad_names:
+        raw.info["bads"] = bad_names
+        raw.interpolate_bads(reset_bads=True, verbose=False)
+    raw.set_eeg_reference("average", projection=False, verbose=False)
+    raw.filter(band[0], band[1], picks="all", verbose=False)
+    raw.resample(fs_target, verbose=False)
+    t0 = onsets_to_first_samp_offset(raw)
+    eye_r = []
+    if has_eog and remove_eyes:
+        all_blocks = np.sort(np.concatenate([select_epoch_onsets(onsets, codes, c) for c in (EC_CODE, EO_CODE)])) - t0
+        eye_r = remove_eye_components(raw, all_blocks, len(bad_names))
+    onsets_ec = select_epoch_onsets(onsets, codes, EC_CODE) - t0
+    E = cut_epochs(raw.get_data(picks="eeg") * 1e6, raw.info["sfreq"], onsets_ec)
     keep = reject_epochs_ptp(E, ptp_thr_uv) if len(E) else np.zeros(0, bool)
-    return dict(subject=sub, E=E[keep], fs=eeg.info["sfreq"], ch_names=eeg.ch_names, bad=bad_names,
+    return dict(subject=sub, E=E[keep], fs=raw.info["sfreq"], ch_names=ch_names, bad=bad_names, eye_r=eye_r,
                 n_total=len(E), n_kept=int(keep.sum()))
 
 
@@ -194,41 +235,56 @@ def features_on_grid(E_uv: np.ndarray, fs: float, grid_hz: np.ndarray, conn_band
     if not np.allclose(f[idx], grid_hz):
         raise ValueError("la griglia richiesta non coincide con i bin di frequenza delle epoche")
     fc, S = features.epochs_cross_spectrum(E_uv, fs)
-    return dict(log_psd=np.log(p[idx]), imcoh=connectivity.imag_coherence_band(S, fc, conn_band))
+    full = np.abs(features.imaginary_coherence(S[idx]))              # stessi indici: griglia esatta della PSD
+    assert np.allclose(fc[idx], grid_hz)
+    full[:, np.arange(full.shape[1]), np.arange(full.shape[1])] = 0.0
+    return dict(log_psd=np.log(p[idx]), imcoh=connectivity.imag_coherence_band(S, fc, conn_band),
+                imcoh_full=full.astype(np.float32))
+
+
+def _one_subject(args):
+    """Feature di un soggetto, oppure (nome, motivo dello scarto). Funzione di modulo: serve ai processi paralleli."""
+    d, grid_hz, fs_target, min_epochs, load_kw = args
+    d = Path(d)
+    try:
+        r = load_subject_ec(d, fs_target=fs_target, **load_kw)
+    except Exception as e:                                   # noqa: BLE001 - un soggetto rotto non ferma il gruppo
+        return d.name, f"errore: {type(e).__name__}: {e}"
+    if r["n_kept"] < min_epochs:
+        return d.name, f"solo {r['n_kept']} epoche buone su {r['n_total']}"
+    ft = features_on_grid(r["E"], r["fs"], grid_hz)
+    return d.name, dict(ft, n_epochs=r["n_kept"], bad=",".join(r["bad"]), ch_names=r["ch_names"], n_eye=len(r["eye_r"]))
 
 
 def extract_group_features(subject_dirs: list, grid_hz: np.ndarray, fs_target: float = FS_TARGET, min_epochs: int = 30,
-                           verbose: bool = True, on_subject=None, **load_kw) -> dict:
+                           verbose: bool = True, on_subject=None, workers: int = 1, **load_kw) -> dict:
     """Per ogni soggetto: preprocessing EC (`load_subject_ec`) -> feature. Scarta i soggetti con meno di `min_epochs` epoche
-    buone (PROPOSTA). Ritorna dict con log_psd (S, F, C), imcoh (S, C, C), freqs, subjects, ch_names, n_epochs, bad,
-    skipped (lista di (soggetto, motivo)). Un soggetto che da' errore e' registrato e saltato, non ferma il gruppo."""
-    out = dict(log_psd=[], imcoh=[], subjects=[], n_epochs=[], bad=[], skipped=[])
+    buone (PROPOSTA). Ritorna dict con log_psd (S, F, C), imcoh (S, C, C, alfa), imcoh_full (S, F, C, C), freqs, subjects,
+    ch_names, n_epochs, bad, n_eye, skipped. Un soggetto che da' errore e' registrato e saltato, non ferma il gruppo."""
+    from concurrent.futures import ProcessPoolExecutor
+    out = dict(log_psd=[], imcoh=[], imcoh_full=[], subjects=[], n_epochs=[], bad=[], n_eye=[], skipped=[])
+    jobs = [(str(d), grid_hz, fs_target, min_epochs, load_kw) for d in subject_dirs]
+    ex = ProcessPoolExecutor(max_workers=workers) if workers > 1 else None
     ch_names = None
-    for i, d in enumerate(subject_dirs):
-        if on_subject:                                           # avanzamento: (finiti, totale, saltati finora)
-            on_subject(i, len(subject_dirs), out["skipped"])
-        d = Path(d)
-        try:
-            r = load_subject_ec(d, fs_target=fs_target, **load_kw)
-        except Exception as e:                                   # noqa: BLE001 - un soggetto rotto non ferma il gruppo
-            out["skipped"].append((d.name, f"errore: {type(e).__name__}: {e}"))
-            continue
-        if r["n_kept"] < min_epochs:
-            out["skipped"].append((d.name, f"solo {r['n_kept']} epoche buone su {r['n_total']}"))
-            continue
-        if ch_names is None:
+    for i, (name, r) in enumerate(ex.map(_one_subject, jobs) if ex else map(_one_subject, jobs), 1):
+        if isinstance(r, str):
+            out["skipped"].append((name, r))
+        elif ch_names is not None and r["ch_names"] != ch_names:
+            out["skipped"].append((name, "lista canali diversa"))
+        else:
             ch_names = r["ch_names"]
-        elif r["ch_names"] != ch_names:
-            out["skipped"].append((d.name, "lista canali diversa"))
-            continue
-        ft = features_on_grid(r["E"], r["fs"], grid_hz)
-        out["log_psd"].append(ft["log_psd"]); out["imcoh"].append(ft["imcoh"])
-        out["subjects"].append(d.name); out["n_epochs"].append(r["n_kept"]); out["bad"].append(",".join(r["bad"]))
-        if verbose:
-            print(f"{d.name}: {r['n_kept']}/{r['n_total']} epoche, canali interpolati: {r['bad'] or 'nessuno'}", flush=True)
+            for k in ("log_psd", "imcoh", "imcoh_full", "n_epochs", "bad", "n_eye"):
+                out[k].append(r[k])
+            out["subjects"].append(name)
+            if verbose:
+                print(f"{name}: {r['n_epochs']} epoche, interpolati: {r['bad'] or 'nessuno'}, componenti occhi: {r['n_eye']}", flush=True)
+        if on_subject:                                           # avanzamento: (finiti, totale, saltati finora)
+            on_subject(i, len(jobs), out["skipped"])
+    if ex:
+        ex.shutdown()
     if not out["subjects"]:
         raise RuntimeError("nessun soggetto utilizzabile")
-    for k in ("log_psd", "imcoh", "n_epochs"):
+    for k in ("log_psd", "imcoh", "imcoh_full", "n_epochs", "n_eye"):
         out[k] = np.asarray(out[k])
     out.update(freqs=np.asarray(grid_hz, float), ch_names=ch_names)
     return out

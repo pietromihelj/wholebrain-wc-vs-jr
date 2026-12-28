@@ -31,6 +31,8 @@ def main():
         nulls_conn = {r["nome"]: r["conn_pearson"] for r in s.get("nulls_summary", s.get("nulls", []))[1:] if r["conn_pearson"] == r["conn_pearson"]}
         plots.fig_connectivity(out / "04_connettivita.png", a["conn_data"], a["conn_model"], ceiling=s.get("conn_ceiling"),
                                null_pearson=nulls_conn)
+        if "conn_by_freq" in s:
+            plots.fig_connectivity_by_freq(out / "04b_connettivita_per_frequenza.png", a["freqs"], s["conn_by_freq"], s["conn_ceiling_freq"])
         if "explored" in s:
             plots.fig_exploration(out / "05_esplorazione_dal_minimo.png", pipeline.explored_from_summary(s), s["theta"])
         if "nulls" in s:
