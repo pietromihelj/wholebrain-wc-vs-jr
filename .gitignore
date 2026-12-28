@@ -33,3 +33,4 @@ __pycache__/
 # Claude Code locale
 .claude/
 results/log/
+progresso.json

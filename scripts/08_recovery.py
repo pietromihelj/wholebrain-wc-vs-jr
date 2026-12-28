@@ -42,6 +42,7 @@ def draw_truths(spec, n: int, seed: int, max_tries: int = 2000) -> list[dict]:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", choices=["wc", "jr"], default="wc")
+    ap.add_argument("--variant", choices=["wc_slow", "wc_fast"], default=None, help="solo WC: stessi limiti di velocita' dei fit (06)")
     ap.add_argument("--n-truths", type=int, default=10)
     ap.add_argument("--segments", type=int, default=200, help="segmenti mediati: fissa il rumore di stima (0 = nessuno)")
     ap.add_argument("--floor-rel", type=float, default=0.0, help="fondo di misura, come frazione della potenza mediana")
@@ -53,13 +54,15 @@ def main():
     ap.add_argument("--scan", type=int, default=16)
     ap.add_argument("--seed", type=int, default=69)
     a = ap.parse_args()
+    if a.variant and a.model != "wc":
+        ap.error("--variant vale solo per --model wc")
     cfg = load_configs()
     an = synthetic_anatomy(n=12, n_channels=8, seed=a.seed) if a.synthetic else load_real_anatomy(ROOT / "data/external")
     kw = dict(window_s=lemon.EPOCH_S)                           # stessa finestra spettrale dei dati LEMON
-    gen = fitspec_from_config(a.model, an, cfg, bounds_preset="proposed", **kw)
+    gen = fitspec_from_config(a.model, an, cfg, variant=a.variant, bounds_preset="proposed", **kw)
     fit_models = [a.model] + ([m for m in ("wc", "jr") if m != a.model] if a.cross else [])
-    specs = {m: fitspec_from_config(m, an, cfg, **kw) for m in fit_models}
-    name = a.model + ("_finta" if a.synthetic else "")
+    specs = {m: fitspec_from_config(m, an, cfg, variant=a.variant if m == "wc" else None, **kw) for m in fit_models}
+    name = a.model + (f"_{a.variant}" if a.variant else "") + ("_finta" if a.synthetic else "")
     out = ROOT / "results/recupero"
     for d in ("tabelle", "report", "figure"):
         (out / d).mkdir(parents=True, exist_ok=True)

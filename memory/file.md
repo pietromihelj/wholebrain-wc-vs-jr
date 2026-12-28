@@ -56,7 +56,8 @@ Stato reale della repo:
 - `src/warnlog.py` (attivato da `src/__init__.py`): warnings, logging ed errori non bloccanti in `results/log/avvisi.log`; a schermo solo barre ed errori bloccanti (copiati anche nel file).
 - `src/progress.py` (`P`): barre a due righe (totale + fit in corso, errore migliore) e `progresso.json`; no-op finché non si chiama `P.open`. Usato da 02, 03, 04, 05, 06 (`analyse(label=, status_path=)`), 08, 09. Lanciare con `OMP_NUM_THREADS=1` se `--workers -1`.
 - `features.windowed_spectrum` (finestra dei dati applicata al modello; `FitSpec.window_s`, None = spettro esatto); `pipeline.summarise_nulls` e repliche dei null; `fitting.split_half_fit` anche con connettività della metà non usata.
-- `scripts/08_recovery.py` -> `results/recupero/`; `scripts/09_alpha_origin.py <run>` -> `results/fit/<run>/{tabelle,report,figure}/`.
+- `scripts/08_recovery.py` (`--variant wc_slow|wc_fast` come i fit) -> `results/recupero/`; `scripts/09_alpha_origin.py <run>` -> `results/fit/<run>/{tabelle,report,figure}/`.
+- `scripts/run_fino_5.sh [notte] [N]`: recupero WC lento/veloce e fit LEMON (WC lento, WC veloce, JR) in fila; meta' processore se senza `notte`, riparte dal passo N.
 
 ## Aggiunte 2026-12-26 (parallelizzazione, connettivita', esplorazione, script, figure)
 | File | Cosa fa | Si connette a |

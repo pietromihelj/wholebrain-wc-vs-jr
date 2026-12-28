@@ -112,6 +112,15 @@ Scala fissa per dare significato a G (senza, C*10 e G/10 sono lo stesso modello;
 - **Null** (`src/nulls.py`): rimescolamento con scambio di archi (grado e distribuzione dei pesi conservati, relazione peso-distanza per rango; la forza per nodo NON e' conservata esattamente), geometrico exp(-d/lambda) con densita' opzionale, ritardi rimescolati/uniformi/nulli, gradiente permutato / spin (richiede centroidi sulla sfera, non ancora calcolati) / mappa postero-anteriore. Domanda aperta: scala dei pesi del null geometrico (i pesi ENIGMA sono gia' log: confrontare con exp(-d/lambda) richiede una scelta dichiarata).
 - **Ritardi in simulazione**: arrotondati a multipli di dt (minimo 1 passo); Heun usa l'input esatto al passo successivo perche' d>=1.
 
+### 2026-12-27 Recupero parametri WC (anatomia vera, 10 prove, limiti larghi)
+L'errore coi parametri veri e quello trovato coincidono in 10/10 (l'ottimizzatore va bene, rumore atteso ~0,005): lo spettro da solo non fissa G e spinta (errori correlati 0,74; correlazione vero-stimato G 0,58, spinta 0,31, velocita' 0,73). WC batte JR 10/10. Indizio non concluso: con velocita' lenta recupero quasi esatto. Quindi niente affermazioni sul valore di G.
+
+### 2026-12-28 Recupero parametri JR (anatomia vera, 10 prove, limiti larghi)
+Velocita' ritrovata quasi esattamente (errore assoluto mediano 0,001, correlazione 1,00); G entro circa 20% in 7 prove su 10 ma correlazione 0,34, spinta 0,67: nelle 3 prove sbagliate G e spinta si compensano. Errore sempre al livello del rumore (0,0043-0,0051). JR batte WC 10/10. Caso migliore (dati dello stesso modello, senza fondo): per JR si puo' commentare la velocita', non il valore di G.
+
+### 2026-12-28 Inferenza: resta la stima puntuale
+Non e' bayesiana: minimo dell'errore sul log-spettro (scansione di k, evoluzione differenziale, Nelder-Mead). Pietro: la mappa bayesiana su griglia (G, spinta, k) si fara' piu' avanti solo se serve. Costo misurato per valutazione: WC 0,11 s, JR 0,16 s (fattibile). Avvertenza: la larghezza degli intervalli dipende dal rumore assunto, e sui dati veri domina l'errore del modello.
+
 ### 2026-12-27 Estrazione LEMON completa
 140 soggetti su 143; epoche buone per soggetto: mediana 230, min 62; canali interpolati media 2,7, max 12. Esclusi: sub-010126 (nessuna epoca a occhi chiusi), sub-010203 (manca `events.tsv`), sub-010321 (16 epoche buone). Contenuto: `log_psd` (140 x 29 frequenze x 61 canali), `imcoh` (140 x 61 x 61). Report: `results/qc_lemon/report/lemon_features_report.md`.
 
