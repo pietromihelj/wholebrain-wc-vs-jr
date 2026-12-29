@@ -29,9 +29,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.progress import P  # noqa: E402
 from src.nodes import JansenRit, WilsonCowan, with_params  # noqa: E402
+from src import versions  # noqa: E402
 
 OUT = ROOT / "results/nodo_singolo"
 FIG, TAB, RAW, REP = OUT / "figure", OUT / "tabelle", OUT / "grezzi", OUT / "report"
+versions.keep(OUT)
 FIG.mkdir(parents=True, exist_ok=True)
 TAB.mkdir(parents=True, exist_ok=True)
 RAW.mkdir(parents=True, exist_ok=True)

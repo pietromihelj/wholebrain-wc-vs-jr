@@ -21,6 +21,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import lemon  # noqa: E402
+from src import versions  # noqa: E402
 from src.progress import P  # noqa: E402
 
 
@@ -35,6 +36,7 @@ def main():
     ap.add_argument("--min-epochs", type=int, default=30)
     ap.add_argument("--workers", type=int, default=1, help="soggetti in parallelo (circa 5 GB di RAM ciascuno)")
     a = ap.parse_args()
+    versions.keep(a.out, ROOT / "results/qc_lemon/report")
     ids = [l.strip() for l in open(a.subjects, encoding="utf-8") if l.strip() and not l.startswith("#")]
     if a.limit:
         ids = ids[: a.limit]

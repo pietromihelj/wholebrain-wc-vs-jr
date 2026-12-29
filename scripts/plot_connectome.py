@@ -15,6 +15,7 @@ from matplotlib.colors import LinearSegmentedColormap
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import warnlog  # noqa: E402,F401  (avvisi nel file di log)
+from src import versions  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 INK, MUTED, GRID = "#1f2933", "#6b7785", "#e4e8ec"
@@ -94,6 +95,7 @@ fig.text(0.02, 0.005, "Grigio = nessun arco; quadratini arancio = coppie omotopi
          "Cerchi del pannello B: più grande = nodo con più forza totale. Distanze tra centroidi sulla superficie white di fsaverage.",
          fontsize=8, color=MUTED)
 out = ROOT / "results/anatomia/figure"
+versions.keep(ROOT / "results/anatomia")
 out.mkdir(parents=True, exist_ok=True)
 fig.savefig(out / "connectome_enigma.png", dpi=200, bbox_inches="tight", facecolor="white")
 print("salvato", out / "connectome_enigma.png")

@@ -28,6 +28,7 @@ import figures_en
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import connectivity  # noqa: E402
+from src import versions  # noqa: E402
 
 HERE = ROOT / "presentazione"
 IMG = HERE / "img"
@@ -599,6 +600,7 @@ def assemble(slides: list[Slide]) -> None:
 
 
 if __name__ == "__main__":
+    versions.keep(OUT, IMG)
     IMG.mkdir(parents=True, exist_ok=True)
     slides = build_slides()
     assemble(slides)

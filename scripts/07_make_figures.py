@@ -14,9 +14,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import pipeline, plots  # noqa: E402
+from src import versions  # noqa: E402
 
 
 def main():
+    versions.keep(ROOT / "results/principio", *(ROOT / "results/fit" / n / "figure" for n in sys.argv[1:]))
     plots.fig_model_scheme(ROOT / "results/principio/figure/01_schema_modello.png")
     plots.fig_single_node(ROOT / "results/principio/figure/02_nodo_singolo.png")
     print("figure di principio scritte in results/principio/figure/")

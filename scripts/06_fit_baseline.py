@@ -21,6 +21,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import pipeline  # noqa: E402
+from src import versions  # noqa: E402
 from src.config import fitspec_from_config, load_configs  # noqa: E402
 from src.synthetic import load_real_anatomy, synthetic_anatomy  # noqa: E402
 
@@ -78,6 +79,7 @@ def main():
             data = pipeline.group_from_features(a.features, seed=a.seed)
         spec = fitspec_from_config(a.model, an, cfg, variant=a.variant, freqs=data.get("freqs", freqs), node_kw=node_kw,
                                    bounds_preset=a.bounds, window_s=data.get("window_s"))
+        versions.keep(ROOT / "results/fit" / name)
         def checkpoint(res, stage, name=name, t0=t0, data=data):
             """Salva il risultato parziale dopo ogni passo: un'interruzione non butta via il lavoro fatto."""
             if "ch_names" in data:

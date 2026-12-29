@@ -13,6 +13,7 @@ import numpy as np
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import warnlog  # noqa: E402,F401  (avvisi nel file di log)
+from src import versions  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 INK, MUTED, GRID = "#1f2933", "#6b7785", "#e4e8ec"
@@ -50,6 +51,7 @@ ax.grid(color=GRID, lw=0.5); ax.set_axisbelow(True)
 for sp in ("top", "right"):
     ax.spines[sp].set_visible(False)
 ax.set_title("B  La scala grezza è arbitraria", loc="left", fontsize=11)
+versions.keep(ROOT / "results/anatomia")
 (ROOT / "results/anatomia/figure").mkdir(parents=True, exist_ok=True)
 out = ROOT / "results/anatomia/figure/connettoma_normalizzazione.png"
 fig.savefig(out, dpi=170, bbox_inches="tight", facecolor="white")

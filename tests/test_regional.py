@@ -70,3 +70,33 @@ def test_expected_abs_matches_estimator_bias():
     measured = np.abs(S[:, 0, 1].imag / np.sqrt(S[:, 0, 0].real * S[:, 1, 1].real)).mean()
     expected = float(regional.expected_abs(t(0.0), t(np.sqrt(1 / (2 * n_ep)))))
     assert measured == pytest.approx(expected, rel=0.05)
+
+
+def test_wc_matches_numpy_with_regional_parameters_and_gradient():
+    an = synthetic_anatomy(n=6, n_channels=5, seed=1)
+    Cn, _ = normalize_connectome(an.C, "mean_strength")
+    model = regional.RegionalWC(Cn, an.D, an.L, FREQS)
+    rng = np.random.default_rng(0)
+    G, drive = 1.0, 2.5 * np.exp(rng.normal(0, 0.05, 6))
+    ts, sigma = np.exp(rng.normal(0, 0.1, 6)), np.exp(rng.normal(0, 0.3, 6))
+    model.init_fixed_point(G, 2.5)
+    net = model.network(G, drive, ts)
+
+    def sensor(f):
+        Q = an.L @ (transfer_matrix(net, f) * sigma[None, None, :])
+        return 2.0 * Q @ np.conj(np.swapaxes(Q, 1, 2))
+
+    reference = features.windowed_spectrum(sensor, FREQS, 2.0, step=0.05, tol=0.05)
+    got = model.cross_spectrum(t(G), t(drive), t(ts), t(sigma)).numpy()
+    scale = np.sqrt(np.einsum("fii->fi", reference).real)
+    assert (np.abs(got - reference) / (scale[:, :, None] * scale[:, None, :])).max() < 0.01
+    assert model.stable(G, drive, ts)
+
+    def value(d):
+        return model.observe(model.cross_spectrum(t(G), d, t(ts), t(sigma)), t(0.0), t(-12.0))[0].mean()
+
+    d = t(drive).requires_grad_(True)
+    value(d).backward()
+    h = torch.zeros(6, dtype=torch.float64)
+    h[2] = 1e-4
+    assert float(d.grad[2]) == pytest.approx(float(value(t(drive) + h) - value(t(drive) - h)) / 2e-4, rel=1e-4, abs=1e-9)

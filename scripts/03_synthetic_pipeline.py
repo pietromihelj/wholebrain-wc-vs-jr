@@ -32,6 +32,7 @@ from src.fitting import FitSpec, fit_group  # noqa: E402
 from src.linear_spectra import regional_cross_spectrum  # noqa: E402
 from src.simulate import simulate_network  # noqa: E402
 from src.synthetic import synthetic_anatomy  # noqa: E402
+from src import versions  # noqa: E402
 
 TRUTH = {"wc": dict(G=0.15, drive=1.8, time_scale=0.3, sigma_sim=2e-3),
          "jr": dict(G=10.0, drive=400.0, time_scale=0.9, sigma_sim=0.5)}
@@ -52,6 +53,7 @@ def main():
     ap.add_argument("--seed", type=int, default=69)
     ap.add_argument("--models", default="wc,jr")
     a = ap.parse_args()
+    versions.keep(ROOT / "results/sintetico")
     for d in ("figure", "report"):
         (ROOT / "results/sintetico" / d).mkdir(parents=True, exist_ok=True)
 

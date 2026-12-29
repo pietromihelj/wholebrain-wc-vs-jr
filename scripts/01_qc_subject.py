@@ -23,6 +23,7 @@ from matplotlib.colors import LinearSegmentedColormap
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import warnlog  # noqa: E402,F401  (avvisi nel file di log)
+from src import versions  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 INK, MUTED, GRID = "#1f2933", "#6b7785", "#e4e8ec"
@@ -83,6 +84,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--subject", default="sub-010003")
     a = ap.parse_args()
+    versions.keep(ROOT / "results/qc_lemon")
     sub = a.subject
     vhdr = ROOT / "data/raw/lemon" / sub / "eeg" / f"{sub}_task-resting_eeg.vhdr"
     for d in ("figure", "tabelle", "report"):

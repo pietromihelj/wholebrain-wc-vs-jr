@@ -24,6 +24,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import diagnostics as dg, pipeline  # noqa: E402
+from src import versions  # noqa: E402
 from src.config import fitspec_from_config  # noqa: E402
 from src.progress import P  # noqa: E402
 from src.simulate import simulate_network  # noqa: E402
@@ -43,6 +44,7 @@ def main():
     ap.add_argument("--sim-T", type=float, default=10.0)
     a = ap.parse_args()
     run = ROOT / "results/fit" / a.run
+    versions.keep(run)
     s, _ = pipeline.load_run(run / "grezzi")
     if s.get("error"):
         sys.exit(s["error"])

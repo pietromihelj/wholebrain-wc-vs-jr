@@ -18,6 +18,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import lemon, plots  # noqa: E402
+from src import versions  # noqa: E402
 from src.config import fitspec_from_config, load_configs  # noqa: E402
 from src.fitting import fit_group, predict_psd_dyn, spec_bounds, synthetic_target  # noqa: E402
 from src.progress import P  # noqa: E402
@@ -64,6 +65,7 @@ def main():
     specs = {m: fitspec_from_config(m, an, cfg, variant=a.variant if m == "wc" else None, **kw) for m in fit_models}
     name = a.model + (f"_{a.variant}" if a.variant else "") + ("_finta" if a.synthetic else "")
     out = ROOT / "results/recupero"
+    versions.keep(out)
     for d in ("tabelle", "report", "figure"):
         (out / d).mkdir(parents=True, exist_ok=True)
 

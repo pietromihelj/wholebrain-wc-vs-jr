@@ -15,6 +15,7 @@ from matplotlib.colors import LinearSegmentedColormap
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import warnlog  # noqa: E402,F401  (avvisi nel file di log)
+from src import versions  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 INK, MUTED, GRID = "#1f2933", "#6b7785", "#e4e8ec"
@@ -56,6 +57,7 @@ cb.outline.set_visible(False); cb.ax.tick_params(length=0, labelsize=8)
 ax.set_title(f"B  Esempio con γ = {gam}: τ più lento = scuro", loc="left", fontsize=11)
 fig.text(0.02, -0.02, "Con γ = 0 tutte le regioni hanno τ = τ₀ (baseline). Con γ = 0.2 la regione più lenta ha τ circa 2 volte quella più veloce. "
          "La frequenza propria di una regione scala come 1/τ.", fontsize=8.5, color=MUTED)
+versions.keep(ROOT / "results/anatomia")
 (ROOT / "results/anatomia/figure").mkdir(parents=True, exist_ok=True)
 out = ROOT / "results/anatomia/figure/gradiente_effetto_tau.png"
 fig.savefig(out, dpi=170, bbox_inches="tight", facecolor="white")

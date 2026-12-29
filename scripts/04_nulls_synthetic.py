@@ -21,6 +21,7 @@ from src import nulls  # noqa: E402
 from src.progress import P  # noqa: E402
 from src.fitting import FitSpec, fit_group, synthetic_target  # noqa: E402
 from src.synthetic import synthetic_anatomy  # noqa: E402
+from src import versions  # noqa: E402
 
 TRUTH = {"wc": dict(G=0.15, drive=1.8, time_scale=0.3), "jr": dict(G=10.0, drive=400.0, time_scale=0.9)}
 FREQS = np.arange(2.0, 30.1, 1.0)
@@ -34,6 +35,7 @@ def main():
     ap.add_argument("--seed", type=int, default=69)
     ap.add_argument("--maxiter", type=int, default=25)
     a = ap.parse_args()
+    versions.keep(ROOT / "results/sintetico")
     an = synthetic_anatomy(n=a.n, n_channels=a.channels, seed=a.seed)
     truth = TRUTH[a.model]
     true_spec = FitSpec(model=a.model, anatomy=an, freqs=FREQS)

@@ -38,3 +38,7 @@ progresso.json
 # Figure della presentazione (rigenerate da presentazione/build.py e figures_en.py) e file temporanei di Office
 presentazione/img/
 ~$*
+
+# Salvataggi delle esecuzioni precedenti (vedi src/versions.py)
+results/versioni/
+results/fit/penalita_progresso.json

@@ -13,6 +13,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import anatomy  # noqa: E402
+from src import versions  # noqa: E402
 
 
 def main():
@@ -22,6 +23,7 @@ def main():
     ap.add_argument("--out", default=ROOT / "data/external/anatomy")
     a = ap.parse_args()
     out = Path(a.out)
+    versions.keep(out)
     out.mkdir(parents=True, exist_ok=True)
 
     regions = anatomy.load_region_names(a.regions)

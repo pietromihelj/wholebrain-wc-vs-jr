@@ -25,6 +25,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import connectivity, fitting, lemon, observation, pipeline  # noqa: E402
+from src import versions  # noqa: E402
 from src.config import fitspec_from_config  # noqa: E402
 from src.synthetic import load_real_anatomy  # noqa: E402
 
@@ -137,6 +138,7 @@ def main():
         if not (run / "grezzi" / "summary.json").exists():
             print(f"{name}: nessun risultato in {run}, salto")
             continue
+        versions.keep(run)
         picture(run, Path(a.features))
 
 
