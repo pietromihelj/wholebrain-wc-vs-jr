@@ -9,6 +9,7 @@ Memoria divisa **per tipo di contenuto** (non per tempo):
 - **`volatile.md`** — cosa facciamo ORA (sempre caricato, corto).
 - **`file.md`** — memoria *applicativa*: quali file esistono, cosa fanno, come si collegano.
 - **`teorica.md`** — memoria *teorica* (il cuore): fondamenta immutabili + storico dei ragionamenti, risultati, "perché", significato degli esperimenti.
+- **`risultati.md`** — numeri dei fit con commento (leggilo quando si interpretano risultati).
 - **`README.md`** (questo) — il manuale.
 
 Regola madre: **un fatto vive in UN solo file**; `volatile` resta corto; ciò che è concluso si **promuove** a `teorica`/`file` e si **rimuove** da `volatile`.

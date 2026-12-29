@@ -1,6 +1,6 @@
 # Memoria applicativa — mappa del codice
 
-**Ultimo aggiornamento:** 2026-12-24
+**Ultimo aggiornamento:** 2026-12-29
 
 > Come sono distribuiti file/moduli, cosa fanno, come si connettono, convenzioni per il nuovo codice.
 > Scopo: scrivere codice coerente **senza rileggere tutto il repo ogni volta**.
@@ -73,3 +73,12 @@ Stato reale della repo:
 | `scripts/07_make_figures.py` | figure di principio + figure dei run | `plots.py`, `pipeline.py` |
 | `tests/test_connectivity_exploration.py`, `tests/test_pipeline_plots.py` | test di E-I, null geometrico, connettivita', workers, esplorazione, scansione, pipeline, figure, estrazione gruppo | — |
 Novita' nei file esistenti: `nodes.WilsonCowan.observe` ("E" o "E-I"); `nulls.geometric_connectome_matched` (stessa scala dei pesi); `fitting`: `FitSpec.bounds_preset` ("wide" default / "proposed"), `wide_bounds`, `spec_bounds`, `_Loss` serializzabile, `fit_group(workers, n_init_samples, scan_time_scale)`, `parallel_map`; config: `wide_bounds` in `models.yaml`. Su Windows i processi paralleli richiedono `if __name__ == "__main__"` negli script.
+
+## Aggiunte 2026-12-29 (fit per regione, versioni)
+| File | Cosa fa | Si connette a |
+|---|---|---|
+| `src/regional.py` | rete JR o WC in torch (GPU) con spinta, scala temporale, rumore per regione; punto fisso (continuazione pseudo-transiente), `fit` (Adam + controllo di stabilità), `explore` (partenze su tutto l'intervallo), `subject_split` | `network.py`, `diagnostics.py`, `fitting.py` |
+| `scripts/12_fit_regional.py` | un fit per regione (`--model jr|wc`, `--penalty`, `--start`, `--synthetic`) | `regional.py`; parte dai run di `06` |
+| `scripts/13_penalty_sweep.py` | serie di penalità per JR e WC -> `results/fit/penalita_<modello>/`; `--resume` continua | lancia `12` |
+| `src/versions.py` | `keep()`: prima di scrivere salva i risultati precedenti in `results/versioni/<data_ora>_<script>/` | chiamata da tutti gli script |
+| `tests/test_regional.py` | torch = numpy (JR e WC), gradiente, distorsione della sincronia | — |
