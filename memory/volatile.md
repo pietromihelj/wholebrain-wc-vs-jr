@@ -15,7 +15,7 @@ Numeri e commento: **`risultati.md`**. Codice: `file.md`.
 **Chiudere la domanda 1: il modello può riprodurre spettro e mappa della sincronia insieme?** Perché e come leggerlo: `teorica.md` §2026-12-30.
 - Tre fit: solo spettro / spettro + mappa / solo mappa. WC e JR, dati finti e veri, stesse 5 partenze e stessi passi (~60 fit, meno di un'ora stimata).
 - Velocità (5 m/s) e connettoma fissi. Dati finti: mappa chiaramente diversa dal riferimento senza sincronia, con rumore di misura simile ai dati.
-- Codice pronto: `python scripts/14_capacity.py` (con `--resume` continua) -> `results/fit/capacita_<modello>/`; penalità 0,05 per entrambi (proposta mia). La prova breve è stata interrotta e i test saltati (fretta di Pietro): al primo lancio controllare che arrivi in fondo.
+- Codice pronto: `python scripts/14_capacity.py` (con `--resume` continua) -> `results/fit/capacita_<modello>/`; penalità 0,05 per entrambi (proposta mia). I 5 test di `test_regional.py` passano; la prova breve dello script è stata interrotta (fretta di Pietro): al primo lancio controllare che arrivi in fondo.
 - Dopo: predizione (fit solo spettro) e anatomia (rete rimescolata, rifittata). Penalità 0,01/0,02 e null restano in coda.
 
 ## Decisioni di Pietro (2026-12-27)
