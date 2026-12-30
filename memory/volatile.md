@@ -6,7 +6,7 @@
 > Ciò che è concluso si promuove a `teorica.md`/`file.md` e si rimuove da qui.
 
 ## Dove siamo (2026-12-30)
-Refactoring FATTO sul ramo `refactoring` (non unito a `main`). Comandi: `README.md`; mappa: `file.md`; disegno: `teorica.md` §2026-12-30 e `PIANO_REFACTORING.md`.
+Refactoring FATTO e unito a `main`. Comandi: `README.md`; mappa: `file.md`; disegno: `teorica.md` §2026-12-30 e `PIANO_REFACTORING.md`.
 Provato solo qui su dati finti e reti di 6 regioni (31 test + `--prova`).
 
 **Recupero su dati finti** (6 regioni, 5 canali, 140 sogg., 5 partenze, 1500 passi; i parametri veri danno punteggio 0,25):
