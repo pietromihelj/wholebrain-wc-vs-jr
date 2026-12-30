@@ -94,6 +94,7 @@ class Rete:
         ctx = self.contesto(f)
         v = self.punto_fisso(ctx)
         P, rumore, R = self._lineare(v, ctx, self.w, self.K, f)
+        self.anello = (P, self.nodo.blocchi_locali(v, ctx))    # per la penalita' vicino all'instabilita'
         uno = torch.eye(self.n, dtype=torch.complex128, device=self.device)
         Z = torch.linalg.solve(uno - P, torch.diag_embed(rumore))
         if R is not None:

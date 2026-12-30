@@ -51,7 +51,7 @@ class Parametri:
                 nuovo(f"sc_{k}", np.zeros(self.n))
         if self.livelli["costanti"] != "fisso":
             for c, v in nodo.COSTANTI.items():
-                nuovo(f"log_{c}", math.log(v))
+                nuovo(f"log_{c}", math.log(iniziali.get(c, v)))
                 if self.livelli["costanti"] == "regione":
                     nuovo(f"sc_{c}", np.zeros(self.n))
         b0 = _logit(iniziali.get("beta", 0.2))

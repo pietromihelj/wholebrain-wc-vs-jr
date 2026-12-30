@@ -16,7 +16,7 @@ python -m venv .venv
 .venv\Scripts\python esegui.py --fasi test --conferma-test     # una sola volta, alla fine
 ```
 
-`configs/pipeline.yaml` sceglie fasi, nodi, parametri e loro livelli, connettoma, partenze, ablazioni, iperparametri.
+`configs/pipeline.yaml` sceglie fasi, nodi, parametri e loro livelli, connettoma, partenze (metodo di ricerca: `sobol` o `evolutiva`), ablazioni, iperparametri.
 `configs/limiti.yaml` contiene gli intervalli dei parametri (**ancora provvisori, non presi dalla letteratura**).
 
 ## Fasi
@@ -41,7 +41,7 @@ Ogni fase si può anche lanciare da sola: `python scripts/fit.py`.
 | `src/misure/` | spettro, picco, sincronia corretta (uguali per dati e modello) |
 | `src/dati/` | pulizia, estrazione, divisione, dati finti |
 | `src/anatomia/` | connettoma (e versioni alterate), ritardi, leadfield |
-| `src/fit/` | errore, limiti, partenze, ottimizzatore |
+| `src/fit/` | errore, limiti, partenze, ricerca evolutiva, ottimizzatore |
 | `src/analisi/` | varianti del modello, ablazioni, bacini, studio attorno, confronto coi dati |
 | `src/figure/`, `src/utili/` | disegni; versioni, barre di avanzamento, log degli avvisi |
 

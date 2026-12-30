@@ -47,3 +47,28 @@ def conta_instabili(anello, blocchi: torch.Tensor, f_max: float = 400.0, df: flo
     mu = torch.linalg.eigvals(anello(f[-1:])[0]).cpu().numpy()
     fine = phi[-1] - np.angle(1.0 - mu).sum()
     return max(0, int(round(-(fine - ph[0]) / np.pi)))
+
+
+def margini(P: torch.Tensor, blocchi: torch.Tensor):
+    """Quanto si e' lontani dall'instabilita': (rete (nf, n), regioni (n, m)). 0 = sul bordo.
+    rete: |1 - autovalore dell'anello| a ogni frequenza; regioni: smorzamento -Re/|autovalore| di ogni nodo."""
+    lam = torch.linalg.eigvals(blocchi)
+    return (1.0 - torch.linalg.eigvals(P)).abs(), -lam.real / lam.abs().clamp_min(1e-12)
+
+
+def penalita_margine(P: torch.Tensor, blocchi: torch.Tensor, soglia: float, smorzamento: float) -> torch.Tensor:
+    """Penalita' morbida: nulla lontano dal bordo, 1 per termine sul bordo. Il gradiente si calcola solo sulle
+    frequenze e sulle regioni sotto soglia."""
+    pen = P.real.new_zeros(())
+    with torch.no_grad():
+        rete, regioni = margini(P, blocchi)
+    vicine = torch.nonzero(rete.amin(1) < soglia).flatten()
+    if vicine.numel():
+        d = (1.0 - torch.linalg.eigvals(P[vicine])).abs()
+        pen = pen + (torch.relu(soglia - d) / soglia).pow(2).sum(1).max()        # la frequenza peggiore
+    deboli = torch.nonzero(regioni.amin(1) < smorzamento).flatten()
+    if deboli.numel():
+        lam = torch.linalg.eigvals(blocchi[deboli])
+        z = -lam.real / lam.abs().clamp_min(1e-12)
+        pen = pen + (torch.relu(smorzamento - z) / smorzamento).pow(2).sum(1).mean()
+    return pen

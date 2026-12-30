@@ -12,7 +12,7 @@ import numpy as np
 
 from ..anatomia import connettoma, ritardi
 from ..dati import divisione
-from ..fit import errore, limiti as lim, ottimizzatore, partenze
+from ..fit import errore, evolutiva, limiti as lim, ottimizzatore, partenze
 from ..modello.parametri import LIVELLI, Parametri
 from ..modello.rete import Rete, staccati
 from ..utili.esecuzioni import impronta
@@ -76,9 +76,17 @@ def esegui_variante(ctx, nodo: str, nome: str, mod: dict, cfg_fit: dict, dati: d
     else:
         P.open(f"{nodo} {nome}: esplorazione", 1, two_lines=False)
         with P.fit("esplorazione", timed=False):
-            inizi = partenze.esplora(rete, b, livelli(mod), ctx.cfg["esplorazione"][nodo], int(cfg_fit["punti_esplorazione"]),
-                                     int(cfg_fit["partenze"]), (cfg_fit["peso_spettro"], cfg_fit["peso_sincronia"]),
-                                     ctx.cfg["seme"], P.frac)
+            pesi_err = (cfg_fit["peso_spettro"], cfg_fit["peso_sincronia"])
+            ricerca = cfg_fit.get("ricerca", "sobol")
+            if ricerca == "evolutiva":
+                inizi = evolutiva.cerca(rete, b, livelli(mod), ctx.cfg["esplorazione"][nodo], intervalli, cfg_fit["evolutiva"],
+                                        int(cfg_fit["partenze"]), pesi_err, cfg_fit["peso_limiti"], ctx.cfg["seme"], P.frac)
+            elif ricerca == "sobol":
+                inizi = partenze.esplora(rete, b, livelli(mod), ctx.cfg["esplorazione"][nodo],
+                                         int(cfg_fit["punti_esplorazione"]), int(cfg_fit["partenze"]), pesi_err,
+                                         ctx.cfg["seme"], P.frac)
+            else:
+                raise ValueError(f"fit.ricerca sconosciuta: {ricerca} (sobol | evolutiva)")
         P.close()
         if not inizi:
             warnings.warn(f"{nodo} {nome}: nessuna partenza stabile")
@@ -112,7 +120,7 @@ def esegui_variante(ctx, nodo: str, nome: str, mod: dict, cfg_fit: dict, dati: d
                      log_psd_val=vett_val["log_psd"], eccesso_val=vett_val["eccesso"], **valori,
                      **{f"par_{k}": v for k, v in par.stato().items()})
             uscita.write_text(json.dumps(dict(train=train, validazione=val, partenza=partenza, ritorni=res["ritorni"],
-                              passi=res["passi_fatti"], temperatura=res["temperatura"], duro=par.duro, tipi=res["tipi"],
+                              passi=res["passi_fatti"], motivi=res["motivi"], temperatura=res["temperatura"], duro=par.duro, tipi=res["tipi"],
                               fuori_limiti=lim.fuori(fis, intervalli)), indent=1), encoding="utf-8")
     P.close()
     return leggi_variante(dove)

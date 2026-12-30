@@ -7,6 +7,7 @@ import warnings
 import numpy as np
 import torch
 
+from ..modello import stabilita
 from . import limiti as lim
 from .errore import errori, fondo_massimo
 
@@ -16,13 +17,24 @@ def temperatura(passo: int, passi: int, cfg: dict) -> float:
     return float(cfg["iniziale"] * (cfg["finale"] / cfg["iniziale"]) ** quota)
 
 
+def peso_sincronia(passo: int, passi: int, cfg: dict) -> float:
+    """Fit a tappe: la sincronia parte da `inizio` volte il suo peso e sale fino al peso pieno."""
+    t = cfg.get("tappe") or {}
+    if t.get("frazione", 0.0) <= 0:
+        return float(cfg["peso_sincronia"])
+    quota = min(1.0, passo / (t["frazione"] * passi))
+    return float(cfg["peso_sincronia"] * (t.get("inizio", 0.0) + (1.0 - t.get("inizio", 0.0)) * quota))
+
+
 def fit(rete, par, bersaglio, cfg: dict, limiti: dict, avanzamento=None) -> dict:
-    """`cfg`: passi, lr, peso_spettro, peso_sincronia, peso_regioni, peso_limiti, controllo_ogni, temperatura."""
+    """`cfg`: passi, lr, peso_spettro, peso_sincronia, peso_regioni, peso_limiti, controllo_ogni, temperatura;
+    facoltativi: margine {peso, soglia, smorzamento}, tappe {frazione, inizio}."""
     passi, lr, ogni = int(cfg["passi"]), float(cfg["lr"]), int(cfg.get("controllo_ogni", 10))
     cfg_t = cfg.get("temperatura", dict(iniziale=1.0, finale=0.05, frazione=0.7))
     tipi = par.livelli["beta"] == "tipi"
     T = lambda i: temperatura(i, passi, cfg_t) if tipi else 1.0
     passo_duro = int(cfg_t["frazione"] * passi) if tipi else passi + 1
+    margine = cfg.get("margine") or {}
     opt = torch.optim.Adam(par.tensori(), lr=lr)
 
     def stabile(i):
@@ -42,6 +54,7 @@ def fit(rete, par, bersaglio, cfg: dict, limiti: dict, avanzamento=None) -> dict
         raise RuntimeError("il punto di partenza e' instabile")
     buono = ultimo = copia()
     storia, ritorni, it, giri, info = [], 0, 0, 0, {}
+    motivi: dict = {}
     while it < passi and giri < 2 * passi:
         giri += 1
         if tipi and it >= passo_duro and not par.duro:
@@ -64,8 +77,10 @@ def fit(rete, par, bersaglio, cfg: dict, limiti: dict, avanzamento=None) -> dict
             lp, ecc = rete.osserva(rete.spettro_sensori(f), par.p["log_guadagno2"], par.p["log_fondo"], bersaglio.n_epoche)
             s, y = errori(lp, ecc, bersaglio)
             s_n, y_n = s / bersaglio.tetto_spettro, y / bersaglio.tetto_sincronia
-            perdita = (cfg["peso_spettro"] * s_n + cfg["peso_sincronia"] * y_n
+            perdita = (cfg["peso_spettro"] * s_n + peso_sincronia(it, passi, cfg) * y_n
                        + cfg["peso_regioni"] * par.penalita_regioni() + cfg["peso_limiti"] * lim.penalita(f, limiti))
+            if margine.get("peso", 0.0) > 0:
+                perdita = perdita + margine["peso"] * stabilita.penalita_margine(*rete.anello, margine["soglia"], margine["smorzamento"])
             opt.zero_grad()
             perdita.backward()
             if not all(p.grad is None or torch.isfinite(p.grad).all() for p in par.tensori()):
@@ -83,6 +98,7 @@ def fit(rete, par, bersaglio, cfg: dict, limiti: dict, avanzamento=None) -> dict
             ripristina(indietro)
             ultimo = buono
             ritorni += 1
+            motivi[fallito] = motivi.get(fallito, 0) + 1
             for g in opt.param_groups:
                 g["lr"] *= 0.6
             opt.state.clear()
@@ -100,4 +116,4 @@ def fit(rete, par, bersaglio, cfg: dict, limiti: dict, avanzamento=None) -> dict
             avanzamento(it / passi, storia[-1][0])
     if not stabile(it):
         ripristina(buono)
-    return dict(storia=np.array(storia).reshape(-1, 3), ritorni=ritorni, passi_fatti=it, temperatura=T(it), tipi=info)
+    return dict(storia=np.array(storia).reshape(-1, 3), ritorni=ritorni, passi_fatti=it, temperatura=T(it), tipi=info, motivi=motivi)

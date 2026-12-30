@@ -41,8 +41,12 @@ fit:
   partenze: 30
   passi: 1500
   lr: 0.02
-  punti_esplorazione: 512
+  ricerca: sobol                 # come si trovano le partenze: sobol | evolutiva (CMA-ES sui parametri globali)
+  punti_esplorazione: 512        # solo sobol
+  evolutiva: {ricerche: 8, popolazione: 24, generazioni: 30, sigma: 0.25}      # solo evolutiva
   controllo_ogni: 10
+  margine: {peso: 0.0, soglia: 0.2, smorzamento: 0.002}  # penalita' vicino all'instabilita'; peso 0 = spenta
+  tappe: {frazione: 0.0, inizio: 0.1}      # sincronia da `inizio` a peso pieno in questa frazione dei passi; 0 = spento
   peso_spettro: 1.0
   peso_sincronia: 1.0
   peso_regioni: 0.5              # PROPOSTA: da scegliere in validazione
@@ -83,7 +87,7 @@ prova:                           # usato con --prova: minuscolo, solo per contro
   nodi: [wc, jr]
   anatomia: {sorgente: finta, regioni: 6, canali: 5}
   dati: {sorgente: finti, finti: {nodo: wc, soggetti: 16, epoche: 100}}
-  fit: {partenze: 2, passi: 8, punti_esplorazione: 24, controllo_ogni: 4}
+  fit: {partenze: 2, passi: 8, punti_esplorazione: 24, controllo_ogni: 4, evolutiva: {ricerche: 2, popolazione: 8, generazioni: 3}}
   ablazioni: [rete, beta_zero]
   attorno: {parametri: [beta], fattori: [0.8, 1.0, 1.2], riparti_da: [1.2], passi: 4}
   controlli: {durata_simulazione_s: 20, soggetti: 16, epoche: 100, fit: {partenze: 1}}

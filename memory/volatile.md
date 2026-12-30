@@ -7,11 +7,20 @@
 
 ## Dove siamo (2026-12-30)
 Refactoring FATTO sul ramo `refactoring` (non unito a `main`). Comandi: `README.md`; mappa: `file.md`; disegno: `teorica.md` §2026-12-30 e `PIANO_REFACTORING.md`.
-Provato solo qui su dati finti e reti di 6 regioni (31 test + `--prova`).
+Provato solo qui su dati finti e reti di 6 regioni (32 test + `--prova`).
 
 **Recupero su dati finti** (6 regioni, 5 canali, 140 sogg., 5 partenze, 1500 passi; i parametri veri danno punteggio 0,25):
 - WC: migliore 2,1 (spettro fattore 1,07, forza sincronia 0,98, mappa -0,44); le altre 13-43, quasi senza sincronia.
 - JR: migliore 69 (forza 1,0, mappa 0,75, spettro 1,30); 2 fit su 5 fermati per troppi ritorni (41).
+
+**Confronto ricerca Sobol / evolutiva** (CMA-ES sui globali, poi Adam; circa 1500 valutazioni ciascuna, 5 partenze, un solo dataset finto):
+- Migliore: WC 2,1 -> 1,53; JR 9,9 -> 5,5 (vero 0,25). Guadagno modesto, puo' essere in parte fortuna.
+- Arresti (41 ritorni): uguali, WC 2/5 e JR 3/5 con entrambi; tutti i ritorni sono per instabilita'.
+- Il JR Sobol qui (9,9) e' diverso dal 69 sopra: motivo non verificato.
+- WC: mappa alfa negativa in quasi tutti i fit, mappa beta spesso alta; causa non verificata.
+Prossimo tentativo proposto (non deciso): penalita' che cresce vicino all'instabilita', al posto del solo ritorno indietro.
+La scelta e' `fit: ricerca:` in `configs/pipeline.yaml` (default `sobol`).
+
 Quindi il fit dipende molto dalla partenza e il recupero NON e' ancora superato: prima dei dati veri va risolto (piu' partenze, partenze con sincronia, meno ritorni indietro).
 
 ## Prossimi passi (sull'altro PC)
