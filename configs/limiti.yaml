@@ -1,0 +1,22 @@
+# Intervalli dei parametri: penalita' MORBIDA fuori, dopo averli allargati del 15% dell'ampiezza per lato.
+# ATTENZIONE: sono valori PROVVISORI (dal nodo singolo del progetto e attorno ai valori standard), NON ancora
+# raccolti dalla letteratura. Vanno sostituiti, con la fonte, prima dei fit che contano. min/max null = nessun limite.
+limiti:
+  wc:
+    spinta:      {min: 1.3,  max: 4.9,  fonte: "PROVVISORIO: nodo singolo, fuoco stabile"}
+    scala_tempo: {min: 0.1,  max: 2.0,  fonte: "PROVVISORIO: nodo singolo"}
+    c_ee:        {min: 9.0,  max: 16.0, fonte: "PROVVISORIO: attorno allo standard"}
+    c_ei:        {min: 9.0,  max: 15.0, fonte: "PROVVISORIO: attorno allo standard"}
+    c_ie:        {min: 11.0, max: 19.0, fonte: "PROVVISORIO: attorno allo standard"}
+    c_ii:        {min: 2.0,  max: 4.0,  fonte: "PROVVISORIO: attorno allo standard"}
+    tau_ratio:   {min: 0.5,  max: 2.0,  fonte: "PROVVISORIO"}
+  jr:
+    spinta:      {min: 120.0, max: 700.0, fonte: "PROVVISORIO"}
+    scala_tempo: {min: 0.5,   max: 1.5,   fonte: "PROVVISORIO: nodo singolo"}
+    B_su_A:      {min: 5.0,   max: 8.5,   fonte: "PROVVISORIO: attorno allo standard (6.77)"}
+    b_su_a:      {min: 0.35,  max: 0.65,  fonte: "PROVVISORIO: attorno allo standard (0.5)"}
+    C:           {min: 110.0, max: 160.0, fonte: "PROVVISORIO: attorno allo standard (135)"}
+
+esplorazione:        # intervalli larghi in cui cercare i punti di partenza
+  wc: {G: [0.0, 20.0],   spinta: [0.0, 12.0],   scala_tempo: [0.02, 5.0]}
+  jr: {G: [0.0, 2000.0], spinta: [0.0, 1000.0], scala_tempo: [0.1, 4.0]}

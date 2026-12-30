@@ -15,6 +15,7 @@ dependencies:
   - pyyaml
   - nibabel            # lettura atlanti / superfici FreeSurfer
   - mne                # EEG, fsaverage, forward model (leadfield)
+  - scikit-learn       # ICA per i movimenti oculari
   - joblib
   - tqdm
   - pytest

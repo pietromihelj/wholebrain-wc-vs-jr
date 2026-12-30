@@ -1,40 +1,62 @@
 # Whole-brain Wilson–Cowan vs Jansen–Rit (EEG a riposo)
 
-Progetto d'esame di Computational Neuroscience. Domanda: **quali proprietà dell'EEG a riposo richiedono la specifica
-rete anatomica, e la risposta cambia tra Wilson–Cowan (WC) e Jansen–Rit (JR)?** Brief completo:
-`brief-claude-code-whole-brain-wc-jr.md`. Memoria di progetto (decisioni, risultati, mappa del codice): `memory/`.
+Progetto d'esame di Computational Neuroscience. Domanda: **quali ingredienti servono a un modello di Wilson–Cowan (WC)
+e a uno di Jansen–Rit (JR) per produrre un EEG a riposo realistico** (spettro, picco e sincronia tra elettrodi)?
+Disegno dell'esperimento: `PIANO_REFACTORING.md`. Brief di partenza: `brief-claude-code-whole-brain-wc-jr.md`.
 
-## Pipeline in una riga
-connettoma template (68 regioni DK) + ritardi `D/v` → rete di nodi WC o JR → leadfield (+ guadagno, fondo) → log-spettro
-per canale → fit su LEMON (occhi chiusi, giovani) → null/ablazioni → diagnosi del regime e dell'origine dell'alfa.
+## Un solo comando
 
-## Cosa c'è (`src/`)
-| Modulo | Categoria | Contenuto |
-|---|---|---|
-| `anatomy.py`, `synthetic.py` | anatomia | etichette, leadfield, distanze, normalizzazione; anatomia finta per i test |
-| `nodes.py` | dinamica | nodo singolo WC e JR: punti fissi, modi, spettro lineare, simulazione |
-| `network.py`, `linear_spectra.py`, `simulate.py` | dinamica | rete con ritardi: punto fisso, cross-spettro analitico, simulazione non lineare |
-| `observation.py` | osservazione | leadfield, guadagno globale, fondo, riferimento medio |
-| `features.py`, `lemon.py` | dati | PSD, coerenza immaginaria, dwPLI; preprocessing LEMON |
-| `fitting.py` | fit | loss sul log-spettro, ciclo interno guadagno/fondo, recovery, split-half |
-| `nulls.py`, `diagnostics.py` | controlli | surrogati, ritardi rimescolati, gradiente; stabilità con ritardi (Nyquist), regime |
-
-Le tre categorie (anatomia / dinamica / osservazione) non vanno confuse in nomi, config e figure (brief sez. 4).
-
-## Come si lancia
-```bash
+```powershell
 python -m venv .venv
-.venv/Scripts/python -m pip install -r requirements.txt     # Windows; su Linux: .venv/bin/python
-.venv/Scripts/python -m pytest -q -m "not slow"             # test veloci
-.venv/Scripts/python -m pytest -q                           # tutti (alcuni minuti)
-.venv/Scripts/python scripts/03_synthetic_pipeline.py       # pipeline sintetica end-to-end
-.venv/Scripts/python scripts/04_nulls_synthetic.py          # protocollo dei null su dati sintetici
+.venv\Scripts\python -m pip install -r requirements.txt        # con GPU: envs/wholebrain.yml
+.venv\Scripts\python -m pytest -q                              # controlli del codice (circa 2 minuti)
+.venv\Scripts\python esegui.py --prova                         # tutta la pipeline in miniatura, dati finti
+.venv\Scripts\python esegui.py                                 # la pipeline scritta in configs/pipeline.yaml
+.venv\Scripts\python esegui.py --fasi fit ablazioni            # solo alcune fasi
+.venv\Scripts\python esegui.py --fasi test --conferma-test     # una sola volta, alla fine
 ```
-Dopo l'estrazione LEMON (`05`): `06_fit_baseline.py --source lemon`, `07_make_figures.py <run>`,
-`08_recovery.py` (recupero dei parametri), `09_alpha_origin.py <run>` (alfa dal nodo o dalla rete).
 
-Dati veri (LEMON, ENIGMA, fsaverage) non sono nel repo: vedi `memory/teorica.md` e `scripts/00_build_anatomy.py`.
+`configs/pipeline.yaml` sceglie fasi, nodi, parametri e loro livelli, connettoma, partenze, ablazioni, iperparametri.
+`configs/limiti.yaml` contiene gli intervalli dei parametri (**ancora provvisori, non presi dalla letteratura**).
+
+## Fasi
+
+| Fase | Cosa fa |
+|---|---|
+| `anatomia` | leadfield, centroidi, distanze da `fsaverage` |
+| `dati` | pulizia di LEMON, misure per soggetto, divisione train / validazione / test |
+| `controlli` | parte fasulla della sincronia, formula contro simulazione, letture del nodo, recupero su dati finti |
+| `fit` | modello completo da molte partenze, ottimi e bacini, iperparametri in validazione |
+| `ablazioni` | si toglie una componente, si rifà il fit, si confronta |
+| `attorno` | si varia un parametro attorno all'ottimo, e qualche nuovo fit da lì |
+| `test` | modello migliore sui soggetti mai visti |
+
+Ogni fase si può anche lanciare da sola: `python scripts/fit.py`.
+
+## Codice
+
+| Cartella | Contenuto |
+|---|---|
+| `src/modello/` | nodi WC e JR, parametri e livelli, rete con ritardi, stabilità, simulazione, leadfield |
+| `src/misure/` | spettro, picco, sincronia corretta (uguali per dati e modello) |
+| `src/dati/` | pulizia, estrazione, divisione, dati finti |
+| `src/anatomia/` | connettoma (e versioni alterate), ritardi, leadfield |
+| `src/fit/` | errore, limiti, partenze, ottimizzatore |
+| `src/analisi/` | varianti del modello, ablazioni, bacini, studio attorno, confronto coi dati |
+| `src/figure/`, `src/utili/` | disegni; versioni, barre di avanzamento, log degli avvisi |
+
+## Risultati
+
+`results/esecuzioni/<nome>_<sigla delle scelte>_v<versione>/`, con una riga per esecuzione in `results/registro.csv`.
+Stesse scelte e stessa `versione`: si riprende. Scelta diversa o `versione` aumentata: cartella nuova. Codice o dati
+cambiati con la stessa versione: la pipeline si ferma e chiede di aumentarla. `results/archivio/` contiene i risultati
+del codice precedente, che resta recuperabile dall'etichetta git `prima-del-refactoring`.
+
+## Dati
+
+LEMON, ENIGMA e `fsaverage` non sono nel repo. Servono `data/raw/lemon/` (una cartella per soggetto),
+`data/external/enigma/sc_ctx.npy` e `sc_ctx_labels.txt`.
 
 ## Stato
-Codice completo fino a Milestone 2 e impalcatura fino a 7 **verificata solo su dati sintetici**. Nessun fit su
-dati veri è stato fatto. Decisioni ancora aperte: `memory/volatile.md`.
+
+Il codice è provato **solo su dati finti e reti piccole**. Nessun risultato scientifico.

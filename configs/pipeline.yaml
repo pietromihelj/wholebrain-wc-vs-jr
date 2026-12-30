@@ -1,0 +1,89 @@
+# Qui si sceglie tutto. Stesse scelte e stessa versione = si riprende; qualcosa di diverso = cartella nuova.
+nome: base
+versione: 1                      # aumentare a mano per rifare con le stesse scelte (o dopo aver cambiato il codice)
+seme: 69
+risultati: results
+dispositivo: auto                # auto | cpu | cuda
+
+fasi: [anatomia, dati, controlli, fit, ablazioni, attorno]      # il test si chiede a parte
+nodi: [wc, jr]                   # stessa pipeline per entrambi
+
+anatomia:
+  sorgente: vera                 # vera | finta
+  radice: data/external
+
+dati:
+  sorgente: lemon                # lemon | finti
+  file: data/processed/lemon_misure.npz
+  lemon_radice: data/raw/lemon
+  soggetti: configs/lemon_subjects_young.txt
+  minimo_epoche: 30
+  processi: 1                    # soggetti in parallelo (circa 5 GB di RAM ciascuno)
+  finti: {nodo: wc, soggetti: 140, epoche: 230}
+
+modello:                         # questo e' il modello "completo": le ablazioni partono da qui
+  connettoma: {scala: log, struttura: vero}          # scala: log | lineare
+  ritardi: veri                                      # veri | nulli | uguali
+  velocita: 5.0                                      # m/s
+  finestra_s: 2.0
+  lettura: {wc: ingresso_netto, jr: y1_y2}           # wc: ingresso_netto | E ; jr: y1_y2 | y1
+  smussamento_ms: {wc: 0.0, jr: 0.0}                 # 0 = spento
+  parametri:
+    G: uno                       # uno | zero
+    beta: uno                    # zero | uno | mittente_ricevente | tipi | connessione
+    n_tipi: 4                    # usato solo con beta: tipi
+    spinta: regione              # uno | regione
+    scala_tempo: regione         # uno | regione
+    rumore: regione              # uno | regione
+    costanti: uno                # fisso | uno | regione
+
+fit:
+  partenze: 30
+  passi: 1500
+  lr: 0.02
+  punti_esplorazione: 512
+  controllo_ogni: 10
+  peso_spettro: 1.0
+  peso_sincronia: 1.0
+  peso_regioni: 0.5              # PROPOSTA: da scegliere in validazione
+  peso_limiti: 100.0             # PROPOSTA
+  temperatura: {iniziale: 1.0, finale: 0.05, frazione: 0.7}    # solo beta: tipi
+
+iperparametri: {}                # uno alla volta, scelti in validazione. Esempio:
+# iperparametri:
+#   modello.parametri.n_tipi: [2, 3, 4, 6]
+#   fit.temperatura.frazione: [0.5, 0.7, 0.9]
+#   fit.peso_regioni: [0.1, 0.5, 2.0]
+
+ablazioni: [rete, connettoma_rimescolato, connettoma_distanza, connettoma_lineare, ritardi_nulli, ritardi_uguali,
+            beta_zero, spinta_uguale, scala_uguale, rumore_uguale, costanti_standard]
+varianti: {}                     # aggiunte a mano, es. {lettura_E: {lettura: {wc: E}}}
+
+attorno:
+  parametri: [G, beta, spinta, scala_tempo]          # anche una costante, es. C o c_ee
+  fattori: [0.5, 0.7, 0.85, 1.0, 1.15, 1.3, 1.5]
+  riparti_da: [0.8, 1.2]
+  passi: 500
+
+controlli:
+  durata_simulazione_s: 200
+  recupero: true
+  soggetti: 140
+  epoche: 230
+  fit: {partenze: 5}
+
+soglie:                          # "realistico": provvisorie, da guardare sui risultati
+  spettro_sopra_tetto: 0.10
+  sincronia_quota_del_tetto: 0.8
+  forza: [0.8, 1.2]
+  picchi: 0.9
+
+prova:                           # usato con --prova: minuscolo, solo per controllare che il codice giri
+  nome: prova
+  nodi: [wc, jr]
+  anatomia: {sorgente: finta, regioni: 6, canali: 5}
+  dati: {sorgente: finti, finti: {nodo: wc, soggetti: 16, epoche: 100}}
+  fit: {partenze: 2, passi: 8, punti_esplorazione: 24, controllo_ogni: 4}
+  ablazioni: [rete, beta_zero]
+  attorno: {parametri: [beta], fattori: [0.8, 1.0, 1.2], riparti_da: [1.2], passi: 4}
+  controlli: {durata_simulazione_s: 20, soggetti: 16, epoche: 100, fit: {partenze: 1}}

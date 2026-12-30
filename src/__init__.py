@@ -1,2 +1,2 @@
-"""Ogni `import src...` attiva il log degli avvisi (anche nei processi paralleli): vedi `warnlog`."""
-from . import warnlog  # noqa: F401
+"""Whole-brain WC contro JR. Importare `src` attiva il log degli avvisi (utili/log.py)."""
+from .utili import log  # noqa: F401

@@ -174,3 +174,25 @@ Il fit usa SOLO la formula lineare, quindi i parametri trovati sono i migliori p
 
 **La formula** (spettro lineare): teoria standard dei sistemi lineari con rumore, era nel brief §10 senza citazione. La citazione per la tesina è da verificare.
 La penalità non va più scelta sui soggetti di verifica: serve un terzo gruppo.
+
+### 2026-12-30 Disegno dell'esperimento (deciso con Pietro; sostituisce soglie e fit di capacita' qui sopra)
+[superato 2026-12-30: i criteri "mappa >= riferimento + 0,1" e i tre fit di `14_capacity.py`; la mappa si confronta ora sull'eccesso di sincronia e le soglie vanno rifissate]
+- **Domanda:** quali ingredienti servono a WC e quali a JR per produrre un EEG a riposo realistico. Si puo' modificare/aggiungere al modello finche' non funziona.
+- **Dati:** train / validazione / test di soggetti (proposta 70/35/35); il test resta chiuso finche' train e validazione non danno un buon risultato.
+- **Realistico** = spettro per canale (nel fit) + sincronia corretta (la sincronia e' indispensabile) + picco per canale e globale (controllo). Spettro globale e per canale riportati sul test e nelle ablazioni.
+- **Sincronia corretta:** x = |Im C|, parte fasulla b = sqrt((1 - Re C^2)/(2N)) * sqrt(2/pi); si confronta x - b su dati e modello. Serve salvare la parte reale: rifare l'estrazione.
+- **Limiti:** letteratura un po' allargata, penalita' morbida fuori intervallo (si riporta di quanto si esce); rigidi solo positivita' e stabilita'.
+- **Connettoma:** provare logaritmico (com'e') e lineare (exp, base e assunta).
+- **Tra aree:** viaggia la scarica eccitatoria; arriva a eccitatori con peso (1-beta) e a inibitori con peso beta (quote, scelta di Pietro). beta deve poter essere per connessione; primi fit con un valore solo (da confermare). beta = 0 = modello vecchio. Vantaggio per connessione: il totale resta fissato dal connettoma.
+- **Lettura EEG:** JR y1-y2; WC ingresso netto a E (E come controllo).
+- **Costanti interne del nodo:** addestrabili, uguali in tutte le regioni; il codice deve permettere da subito il valore per regione (e per connessione per beta).
+- **Parametri per regione:** spinta, scala temporale, ampiezza del rumore. Rumore bianco e indipendente, per ora.
+- **Ordine:** molte partenze gia' nel primo fit (ottimi diversi, bacini) -> ablazioni con nuovo fit -> studio attorno agli ottimi (un parametro variato, altri fissi; qualche fit da valori vicini).
+- Un modello senza sincronia e' un'informazione solo se si e' mostrato che il metodo avrebbe potuto trovarla.
+- **Versioni dei risultati:** stesse scelte = si riprende; contatore `versione` alzato a mano per rifare.
+- **beta, livelli scelti da Pietro** [supera "un valore solo da confermare"]: uno (default) / mittente-ricevente / tipi di regione (N e velocita' di raffreddamento nel config, scelti in validazione) / libero per connessione. Piu' beta = 0 come ablazione.
+- **Scelta del modello:** validazione (il piu' semplice entro la variabilita' tra partenze) piu' AIC/BIC con assunzioni dichiarate. La validazione su medie di gruppo e' poco severa.
+- **Fondo di misura limitato** alla potenza piu' piccola misurata (2026-12-30, trovato provando il codice su dati finti): senza limite l'esplorazione copriva il modello col fondo (guadagno ~0, gradiente nullo, fit fermo).
+- **Sincronia corretta e gradiente:** per |Im C| piccola l'eccesso cresce col quadrato, quindi il gradiente si annulla a sincronia zero: un fit che parte senza sincronia puo' non trovarla. Da tenere d'occhio nel recupero.
+- Letteratura (solo riassunti di ricerca, articoli non letti): DCM del gruppo di Friston ha connessioni tra aree anche verso interneuroni inibitori.
+

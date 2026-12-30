@@ -14,13 +14,19 @@ data/external/
 *.h5
 *.hdf5
 *.mat
+# eccezione: i numeri di riferimento del vecchio modello usati dai test
+!tests/riferimento_modello_vecchio.npz
 
 # Materiale del corso (slide del professore): non ridistribuire
 main.pdf
 
-# Risultati rigenerabili
-results/fit/*/grezzi/
+# Risultati: si versionano configurazione, rapporti, tabelle e registro; non figure e file pesanti
 results/**/*.png
+results/**/grezzi/
+results/esecuzioni/**/figure/
+results/prove/
+results/log/
+progresso.json
 
 # Python
 __pycache__/
@@ -32,13 +38,7 @@ __pycache__/
 
 # Claude Code locale
 .claude/
-results/log/
-progresso.json
 
 # Figure della presentazione (rigenerate da presentazione/build.py e figures_en.py) e file temporanei di Office
 presentazione/img/
 ~$*
-
-# Salvataggi delle esecuzioni precedenti (vedi src/versions.py)
-results/versioni/
-results/fit/penalita_progresso.json
