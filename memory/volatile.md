@@ -1,6 +1,6 @@
 # Volatile — sessione corrente
 
-**Ultimo aggiornamento:** 2026-12-29
+**Ultimo aggiornamento:** 2026-12-30
 
 > Cosa stiamo facendo ORA. Sempre caricato → tienilo corto (poche decine di righe).
 > Ciò che è concluso si promuove a `teorica.md`/`file.md` e si rimuove da qui.
@@ -11,10 +11,12 @@ Numeri e commento: **`risultati.md`**. Codice: `file.md`.
 - Verifica sui SOGGETTI, mai sugli elettrodi (decisione di Pietro). WC e JR: pipeline identica.
 - I fit lunghi li lancia Pietro. Rilanciare uno script non perde nulla (`results/versioni/`).
 
-## Prossimo (proposto, in ordine)
-1. Penalità 0,01 e 0,02 per JR e WC (proposto, Pietro non ha ancora risposto).
-2. Stessi fit con connettoma/ritardi rimescolati (null): è la domanda del progetto, non ancora nel codice.
-3. Più partenze per WC; fit fermati prima; controllo con simulazione non lineare.
+## Prossimo (deciso nella discussione del 2026-12-30, codice non ancora toccato)
+**Chiudere la domanda 1: il modello può riprodurre spettro e mappa della sincronia insieme?** Perché e come leggerlo: `teorica.md` §2026-12-30.
+- Tre fit: solo spettro / spettro + mappa / solo mappa. WC e JR, dati finti e veri, stesse 5 partenze e stessi passi (~60 fit, meno di un'ora stimata).
+- Velocità (5 m/s) e connettoma fissi. Dati finti: mappa chiaramente diversa dal riferimento senza sincronia, con rumore di misura simile ai dati.
+- Serve nel codice (da fare): poter spegnere l'errore dello spettro; spettro e mappa nel report dei sintetici; rumore di misura sui sintetici.
+- Dopo: predizione (fit solo spettro) e anatomia (rete rimescolata, rifittata). Penalità 0,01/0,02 e null restano in coda.
 
 ## Decisioni di Pietro (2026-12-27)
 tau_I/tau_E = 1 per ora (stime più avanti se il modello regge); JR accoppiato con S(y1-y2) in p; soglie QC z=3, 150 uV, min 30 epoche; coerenza immaginaria alfa; 20 surrogati.

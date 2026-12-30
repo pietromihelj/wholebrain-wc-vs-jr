@@ -1,6 +1,6 @@
 # Memoria teorica
 
-**Ultimo aggiornamento:** 2026-12-27
+**Ultimo aggiornamento:** 2026-12-30
 
 > Sapere stabile: fondamenta + storico dei ragionamenti, risultati e loro significato,
 > il *perché* delle direzioni prese. Cresce nel tempo, senza doppioni.
@@ -153,3 +153,24 @@ Il fit usa SOLO la formula lineare, quindi i parametri trovati sono i migliori p
 - Da decidere: ampiezza del rumore sigma nella simulazione (il guadagno g la assorbe): provare 2-3 livelli e vedere da quale la formula si rompe.
 - Zona stabile: (a) frazione dei limiti stabile (griglia G, spinta, k; script da scrivere); (b) distanza della soluzione dal confine (conta di più; l'esplorazione di 06 dovrebbe già darla). Soluzione sul confine -> simulare anche appena oltre.
 - Rifare tutto il fit simulando costerebbe ~500 volte di più per prova: non conviene, semmai rifinitura locale.
+
+### 2026-12-30 Reimpostazione: prima si chiude la capacità
+**Impostazione.** Lo studio dei soli valori dei parametri è debole (diversi non si recuperano). La domanda è: fin dove arriva ciascun nodo e cosa gli serve. Scala: capacità (fit su entrambi) → predizione (fit solo spettro, mappa mai vista) → anatomia (rete rimescolata, rifittata).
+**Dividere i soggetti** vale per persone nuove ma è un test quasi impossibile da fallire (medie di 70 e 70 quasi identiche): non dice che il modello ha catturato un meccanismo.
+**Stato della domanda 1:** fallita nella versione provata (mappa mai sopra il riferimento senza sincronia; spettro 1,37-1,42 contro tetto 1,09; forza 0,7-0,9). NON dimostra che WC/JR non possano: recupero della mappa mai provato, ottimizzazione fragile (17/60 fermati, dipendenza dalla partenza), un solo peso della sincronia, fit per regione mai controllati con la simulazione non lineare.
+**Velocità e connettoma** = iperparametri esterni fissi (Pietro). 5 m/s viene dalla letteratura, non dai nostri dati: le conclusioni valgono "con questa anatomia".
+
+**Criterio di chiusura:** contano spettro e mappa riprodotti, non i parametri (combinazioni diverse possono dare gli stessi dati); il recupero dei parametri si riporta a parte e decide se interpretarli. Soglie (proposte mie, fissate prima dei fit):
+- dati finti: correlazione mappa >= 0,9 ed errore spettro <= 1,09;
+- dati veri: mappa >= riferimento + 0,1 sui soggetti di verifica, spettro non peggiore del fit solo spettro di oltre il 10%.
+
+| esito | conclusione |
+|---|---|
+| finti: non ritrova la mappa nemmeno da sola | fit o misura non funzionano: sistemare prima |
+| finti: sola sì, con lo spettro no | problema nel combinare i due errori |
+| finti sì, veri sola mappa no | il modello, con questa anatomia, non la produce |
+| veri: separati sì, insieme no | capace di ognuna ma con parametri incompatibili (risultato) |
+| veri: insieme sì | domanda 1 chiusa in positivo |
+
+**La formula** (spettro lineare): teoria standard dei sistemi lineari con rumore, era nel brief §10 senza citazione. La citazione per la tesina è da verificare.
+La penalità non va più scelta sui soggetti di verifica: serve un terzo gruppo.
