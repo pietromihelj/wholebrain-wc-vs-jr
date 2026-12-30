@@ -100,3 +100,18 @@ def test_wc_matches_numpy_with_regional_parameters_and_gradient():
     h = torch.zeros(6, dtype=torch.float64)
     h[2] = 1e-4
     assert float(d.grad[2]) == pytest.approx(float(value(t(drive) + h) - value(t(drive) - h)) / 2e-4, rel=1e-4, abs=1e-9)
+
+
+def test_w_spec_zero_ignores_the_spectrum():
+    """Fit della sola sincronia: il bersaglio dello spettro non deve avere effetto."""
+    an = synthetic_anatomy(n=6, n_channels=5, seed=1)
+    Cn, _ = normalize_connectome(an.C, "mean_strength")
+    ic = np.full((FREQS.size, 5, 5), 0.1)
+    out = []
+    for level in (-3.0, 4.0):
+        model = regional.RegionalJR(Cn, an.D, an.L, FREQS)
+        model.init_fixed_point(50.0, 450.0)
+        par = regional.Params(6, 50.0, 450.0, 1.0, 1.0, 1e-3)
+        regional.fit(model, par, np.full((FREQS.size, 5), level), ic, np.ones(FREQS.size), np.arange(5), n_iter=3, w_spec=0.0)
+        out.append(np.concatenate([p.detach().numpy().ravel() for p in par.tensors()]))
+    np.testing.assert_allclose(out[0], out[1])

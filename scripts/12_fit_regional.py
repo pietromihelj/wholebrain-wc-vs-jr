@@ -114,6 +114,8 @@ def main():
     ap.add_argument("--lr", type=float, default=0.02)
     ap.add_argument("--w-sync", type=float, default=1.0)
     ap.add_argument("--penalty", type=float, default=0.05)
+    ap.add_argument("--w-spec", type=float, default=1.0, help="0 = fit della sola sincronia")
+    ap.add_argument("--target", default=None, help="npz con un bersaglio finto gia' pronto (vedi 14_capacity.py)")
     ap.add_argument("--start-drive", type=float, default=None, help="default: quello del fit a 3 parametri")
     ap.add_argument("--start", type=float, nargs=5, default=None, metavar=("G", "SPINTA", "SCALA", "GUADAGNO", "FONDO"),
                     help="punto di partenza esplicito (default: fit a 3 parametri)")
@@ -151,7 +153,11 @@ def main():
     weights = features.fit_weights(freqs)
 
     truth = None
-    if a.synthetic:
+    if a.target:                                            # bersaglio finto preparato da fuori: stesso per tutte le partenze
+        t = np.load(a.target)
+        tlp, tic, vlp, vic = t["tlp"], t["tic"], t["vlp"], t["vic"]
+        truth = {k: t[f"true_{k}"] for k in regional.PARAMS}
+    elif a.synthetic:
         rng = np.random.default_rng(a.seed)
         true = new()
         with torch.no_grad():
@@ -177,7 +183,7 @@ def main():
 
     def fit_with(callback):
         return regional.fit(model, params, tlp, tic, weights, train, n_iter=a.iter, lr=a.lr, w_sync=a.w_sync,
-                            lam=a.penalty, callback=callback)
+                            lam=a.penalty, callback=callback, w_spec=a.w_spec)
 
     if a.no_bar:
         res = fit_with(None)
@@ -199,7 +205,7 @@ def main():
     tables = {"partenza": band_table(freqs, *start, start_bias, start_ver, start_ver_bias, tlp, tic, vlp, vic),
               "fine": band_table(freqs, *end, end_bias, end_ver, end_ver_bias, tlp, tic, vlp, vic)}
     lines = [f"# Fit {a.model} {'con parametri uguali ovunque' if a.global_only else 'per regione'}: {name}", "",
-             f"- {a.iter} passi, peso sincronia {a.w_sync}, penalita' {a.penalty}, ritorni indietro per instabilita' {res['reverts']}, "
+             f"- {a.iter} passi, peso spettro {a.w_spec}, peso sincronia {a.w_sync}, penalita' {a.penalty}, ritorni indietro per instabilita' {res['reverts']}, "
              f"durata {(time.time() - t0) / 60:.0f} min",
              f"- G {G:.1f}; spinta {vals['drive'].min():.0f}-{vals['drive'].max():.0f}; scala temporale "
              f"{vals['time_scale'].min():.2f}-{vals['time_scale'].max():.2f}; rumore {vals['sigma'].min():.2f}-{vals['sigma'].max():.2f}",
@@ -221,7 +227,7 @@ def main():
     np.savez(out / "grezzi" / "arrays.npz", history=res["history"], model_log=end[0], model_ic=end[1], target_log=tlp,
              target_ic=tic, verify_log=vlp, verify_ic=vic, freqs=freqs, **vals, **({f"true_{k}": v for k, v in truth.items()} if truth else {}))
     json.dump(dict(G=G, args=vars(a), reverts=res["reverts"], tables=tables,
-                   loss=float(res["history"][-1, 1] / regional.SCALE[0] + a.w_sync * res["history"][-1, 2] / regional.SCALE[1]) if len(res["history"]) else 1e12), open(out / "grezzi" / "summary.json", "w"), indent=1)
+                   loss=float(a.w_spec * res["history"][-1, 1] / regional.SCALE[0] + a.w_sync * res["history"][-1, 2] / regional.SCALE[1]) if len(res["history"]) else 1e12), open(out / "grezzi" / "summary.json", "w"), indent=1)
     figure(out / "figure" / "regionale.png", freqs, res["history"], tlp, tic, vlp, vic, start, end, vals, anat)
     print("\n".join(lines))
     print("\nfigura:", out / "figure" / "regionale.png")

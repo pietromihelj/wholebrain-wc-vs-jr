@@ -82,3 +82,7 @@ Novita' nei file esistenti: `nodes.WilsonCowan.observe` ("E" o "E-I"); `nulls.ge
 | `scripts/13_penalty_sweep.py` | serie di penalità per JR e WC -> `results/fit/penalita_<modello>/`; `--resume` continua | lancia `12` |
 | `src/versions.py` | `keep()`: prima di scrivere salva i risultati precedenti in `results/versioni/<data_ora>_<script>/` | chiamata da tutti gli script |
 | `tests/test_regional.py` | torch = numpy (JR e WC), gradiente, distorsione della sincronia | — |
+
+## Aggiunte 2026-12-30
+- `scripts/14_capacity.py`: fit solo spettro / spettro e mappa / solo mappa, dati finti e veri, JR e WC; riusa partenze e lancio di `13`. `--out` per prove brevi.
+- `12_fit_regional.py`: `--w-spec 0` (solo sincronia), `--target <npz>` (bersaglio finto pronto). `regional.fit(w_spec=...)`.

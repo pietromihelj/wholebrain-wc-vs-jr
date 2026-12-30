@@ -357,9 +357,10 @@ def explore(model: _Regional, target_log, target_ic, weights, train, n_points=51
 
 
 def fit(model: RegionalJR, params: Params, target_log, target_ic, weights, train, n_iter=600, lr=0.02,
-        w_sync=1.0, lam=0.05, check_every=10, callback=None):
+        w_sync=1.0, lam=0.05, check_every=10, callback=None, w_spec=1.0):
     """Adam. Ogni `check_every` passi controlla la stabilita': se persa torna all'ultimo punto stabile e dimezza il passo.
-    I due errori sono divisi per le costanti `SCALE`, uguali per WC e JR."""
+    I due errori sono divisi per le costanti `SCALE`, uguali per WC e JR. `w_spec`/`w_sync` = 0 spengono un errore
+    (fit del solo spettro o della sola mappa di sincronia)."""
     t = lambda x: torch.as_tensor(np.asarray(x), dtype=torch.float64, device=model.device)
     target_log, target_ic, weights = t(target_log), t(target_ic), t(weights / np.sum(weights))
     pairs = torch.as_tensor(pair_masks(model.n_ch, train)[0], device=model.device)
@@ -395,7 +396,7 @@ def fit(model: RegionalJR, params: Params, target_log, target_ic, weights, train
             G, drive, ts, sigma = params.physical()
             lp, ic = model.observe(model.cross_spectrum(G, drive, ts, sigma), params.log_gain2, params.log_floor)
             spec, sync = errors(lp, ic, target_log, target_ic, weights, train, pairs)
-            loss = spec / scale[0] + w_sync * sync / scale[1] + lam * params.penalty()
+            loss = w_spec * spec / scale[0] + w_sync * sync / scale[1] + lam * params.penalty()
             opt.zero_grad()
             loss.backward()
             if not all(torch.isfinite(p.grad).all() for p in params.tensors()):

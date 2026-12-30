@@ -11,11 +11,11 @@ Numeri e commento: **`risultati.md`**. Codice: `file.md`.
 - Verifica sui SOGGETTI, mai sugli elettrodi (decisione di Pietro). WC e JR: pipeline identica.
 - I fit lunghi li lancia Pietro. Rilanciare uno script non perde nulla (`results/versioni/`).
 
-## Prossimo (deciso nella discussione del 2026-12-30, codice non ancora toccato)
+## Prossimo (deciso il 2026-12-30; codice scritto, NON ancora provato per intero)
 **Chiudere la domanda 1: il modello può riprodurre spettro e mappa della sincronia insieme?** Perché e come leggerlo: `teorica.md` §2026-12-30.
 - Tre fit: solo spettro / spettro + mappa / solo mappa. WC e JR, dati finti e veri, stesse 5 partenze e stessi passi (~60 fit, meno di un'ora stimata).
 - Velocità (5 m/s) e connettoma fissi. Dati finti: mappa chiaramente diversa dal riferimento senza sincronia, con rumore di misura simile ai dati.
-- Serve nel codice (da fare): poter spegnere l'errore dello spettro; spettro e mappa nel report dei sintetici; rumore di misura sui sintetici.
+- Codice pronto: `python scripts/14_capacity.py` (con `--resume` continua) -> `results/fit/capacita_<modello>/`; penalità 0,05 per entrambi (proposta mia). La prova breve è stata interrotta e i test saltati (fretta di Pietro): al primo lancio controllare che arrivi in fondo.
 - Dopo: predizione (fit solo spettro) e anatomia (rete rimescolata, rifittata). Penalità 0,01/0,02 e null restano in coda.
 
 ## Decisioni di Pietro (2026-12-27)
