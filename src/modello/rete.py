@@ -6,11 +6,13 @@ Il modello e' differenziabile: il gradiente dell'errore rispetto a tutti i param
 """
 from __future__ import annotations
 
+import copy
+
 import numpy as np
 import torch
 
 from ..misure import sincronia, spettro
-from . import nodo_jr, nodo_wc, osservazione, stabilita
+from . import algebra, nodo_jr, nodo_wc, osservazione, stabilita
 
 NODI = {"wc": nodo_wc, "jr": nodo_jr}
 
@@ -48,6 +50,31 @@ class Rete:
         W = f["G"] * self.Cn
         return dict(WE=W * (1.0 - f["beta"]), WI=W * f["beta"], spinta=f["spinta"], **f["costanti"])
 
+    # ---------------------------------------------------------------- gemelle
+    def su_cpu(self) -> "Rete":
+        """Gemella sul processore: punto fisso e stabilita' sono molti calcoli piccoli, li' piu' veloci, e le
+        routine di algebra lineare per GPU a lotti (autovalori, determinanti) si sono mostrate fragili."""
+        if str(self.device) == "cpu":
+            return self
+        if getattr(self, "_cpu", None) is None:
+            g = copy.copy(self)
+            for k in ("Cn", "L", "tau", "w", "K", "Kp", "Kn"):
+                setattr(g, k, getattr(self, k).cpu())
+            g.device, g.v, g._singola = "cpu", None, None
+            self._cpu = g
+        return self._cpu
+
+    def in_singola(self) -> "Rete":
+        """Gemella in precisione singola: sulla GPU e' molto piu' veloce. Fa solo spettri e Jacobiana."""
+        if getattr(self, "_singola", None) is None:
+            g = copy.copy(self)
+            for k in ("Cn", "w"):
+                setattr(g, k, getattr(self, k).to(torch.float32))
+            for k in ("L", "K", "Kp", "Kn"):
+                setattr(g, k, getattr(self, k).to(torch.complex64))
+            self._singola = g
+        return self._singola
+
     # ---------------------------------------------------------------- punto fisso
     def _risolvi(self, v, ctx, passi: int = 500):
         """Continuazione pseudo-transiente: (I/dt + J) delta = residuo. dt piccolo = si segue la dinamica
@@ -70,13 +97,15 @@ class Rete:
     def punto_fisso(self, ctx):
         """Stato di equilibrio, con gradiente (derivata implicita: un passo di Newton dal punto risolto)."""
         with torch.no_grad():
-            senza = {k: v.detach() for k, v in ctx.items()}
-            parto = self.v if self.v is not None else self.nodo.punto_iniziale(self.n, self.device)
+            piccola = self.su_cpu()                              # la ricerca dell'equilibrio si fa sul processore
+            senza = {k: v.detach().to(piccola.device) for k, v in ctx.items()}
+            zero = self.nodo.punto_iniziale(self.n, piccola.device)
             try:
-                v = self._risolvi(parto.clone(), senza)
+                v = piccola._risolvi(zero.clone() if self.v is None else self.v.to(piccola.device).clone(), senza)
             except RuntimeError:
-                v = self._risolvi(self.nodo.punto_iniziale(self.n, self.device), senza)
-            J = self.nodo.jacobiana(v, senza)
+                v = piccola._risolvi(zero, senza)
+            J = self.nodo.jacobiana(v, senza).to(self.device)
+            v = v.to(self.device)
         self.v = v
         return v - torch.linalg.solve(J, self.nodo.residuo(v, ctx))
 
@@ -86,16 +115,33 @@ class Rete:
     # ---------------------------------------------------------------- spettri e stabilita'
     def _lineare(self, v, ctx, w, K, f):
         k = f["scala_tempo"]
-        s = (1j * w[:, None] / k[None]).to(torch.complex128)
+        s = 1j * w[:, None] / k[None]
         return self.nodo.lineare(v, ctx, s, K, k, f["rumore"], self.lettura, self.smussamento_s)
 
     def spettro_sensori(self, f: dict) -> torch.Tensor:
         """Cross-spettro agli elettrodi (nf, nc, nc), guadagno 1, senza fondo, visto attraverso la finestra dei dati."""
         ctx = self.contesto(f)
         v = self.punto_fisso(ctx)
+        return self.spettro_da(v, ctx, f)
+
+    def base_lineare(self, v, ctx, f: dict):
+        """(inversa di I - P, soluzione Z) nel punto attuale: con questi la derivata di Z non ripercorre il sistema."""
+        P, rumore, _ = self._lineare(v, ctx, self.w, self.K, f)
+        uno = torch.eye(self.n, dtype=P.dtype, device=self.device).expand_as(P)
+        X = algebra.risolvi(uno - P, torch.cat([torch.diag_embed(rumore).to(P.dtype), uno], dim=-1))
+        return X[..., self.n:], X[..., :self.n]
+
+    def spettro_da(self, v, ctx, f: dict, base=None):
+        """Cross-spettro ai sensori a equilibrio `v` gia' noto. Senza cicli ne' scritture sul posto:
+        si puo' derivare a lotti (vedi fit/jacobiana.py)."""
         P, rumore, R = self._lineare(v, ctx, self.w, self.K, f)
-        uno = torch.eye(self.n, dtype=torch.complex128, device=self.device)
-        Z = torch.linalg.solve(uno - P, torch.diag_embed(rumore))
+        uno = torch.eye(self.n, dtype=P.dtype, device=self.device)
+        A, B = uno - P, torch.diag_embed(rumore)
+        if base is None:
+            Z = algebra.risolvi(A, B)
+        else:                       # stesso valore, e derivata esatta dZ = A^-1 (dB - dA Z) con sole moltiplicazioni
+            inversa, Z0 = base
+            Z = Z0 + inversa @ (B - A @ Z0)
         if R is not None:
             Z = R @ Z
         Q = self.L @ Z
@@ -113,23 +159,29 @@ class Rete:
         return lp, ecc
 
     def stabile(self, f: dict) -> bool:
+        """Sempre sul processore (vedi su_cpu)."""
+        piccola = self.su_cpu()
         with torch.no_grad():
-            f = staccati(f)
+            f = staccati(f, piccola.device)
             try:
-                ctx = self.contesto(f)
-                v = self.punto_fisso(ctx)
+                if piccola is not self:
+                    piccola.v = None if self.v is None else self.v.cpu()
+                ctx = piccola.contesto(f)
+                v = piccola.punto_fisso(ctx)
+                self.v = piccola.v.to(self.device)
 
                 def anello(hz):
-                    w = torch.as_tensor(2 * np.pi * np.asarray(hz, float), dtype=torch.float64, device=self.device)
-                    return self._lineare(v, ctx, w, self._ritardi(w), f)[0]
+                    w = torch.as_tensor(2 * np.pi * np.asarray(hz, float), dtype=torch.float64, device=piccola.device)
+                    return piccola._lineare(v, ctx, w, piccola._ritardi(w), f)[0]
 
                 return stabilita.conta_instabili(anello, self.nodo.blocchi_locali(v, ctx)) == 0
             except RuntimeError:
                 return False
 
 
-def staccati(f: dict) -> dict:
-    """Copia senza gradiente del dizionario dei valori fisici."""
-    out = {k: v.detach() for k, v in f.items() if k != "costanti"}
-    out["costanti"] = {k: v.detach() for k, v in f["costanti"].items()}
+def staccati(f: dict, device=None) -> dict:
+    """Copia senza gradiente del dizionario dei valori fisici (eventualmente su un altro dispositivo)."""
+    sposta = lambda v: v.detach() if device is None else v.detach().to(device)
+    out = {k: sposta(v) for k, v in f.items() if k != "costanti"}
+    out["costanti"] = {k: sposta(v) for k, v in f["costanti"].items()}
     return out

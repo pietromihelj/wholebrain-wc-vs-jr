@@ -1,6 +1,6 @@
 # Memoria teorica
 
-**Ultimo aggiornamento:** 2026-12-30
+**Ultimo aggiornamento:** 2026-12-31
 
 > Sapere stabile: fondamenta + storico dei ragionamenti, risultati e loro significato,
 > il *perché* delle direzioni prese. Cresce nel tempo, senza doppioni.
@@ -195,4 +195,34 @@ La penalità non va più scelta sui soggetti di verifica: serve un terzo gruppo.
 - **Fondo di misura limitato** alla potenza piu' piccola misurata (2026-12-30, trovato provando il codice su dati finti): senza limite l'esplorazione copriva il modello col fondo (guadagno ~0, gradiente nullo, fit fermo).
 - **Sincronia corretta e gradiente:** per |Im C| piccola l'eccesso cresce col quadrato, quindi il gradiente si annulla a sincronia zero: un fit che parte senza sincronia puo' non trovarla. Da tenere d'occhio nel recupero.
 - Letteratura (solo riassunti di ricerca, articoli non letti): DCM del gruppo di Friston ha connessioni tra aree anche verso interneuroni inibitori.
+
+### 2026-12-30/31 Ramo `ottimizzazione`: come si e' arrivati al metodo di fit (storia completa)
+Numeri: `risultati.md` §2026-12-31. Spiegazione lunga con formule, scritta per Pietro: documento «Branch ottimizzazione: cosa cambia rispetto a main» (https://claude.ai/artifact/UjY126VU4XCCqiywMBCu8o).
+
+**1. Il problema di partenza.** Dopo il refactoring (su `main`) il recupero sui finti non riusciva: partenze di Sobol + Adam davano risultati molto diversi, spesso senza sincronia, e molti fit si fermavano per instabilita'. Il paesaggio e' ripido, pieno di zone instabili e con direzioni di scala molto diversa.
+
+**2. Tentativi che non hanno risolto** (scritti, provati, poi tolti): ricerca evolutiva CMA-ES sui parametri globali (guadagno modesto); penalita' vicino all'instabilita'; fit a tappe (prima spettro, poi sincronia).
+
+**3. La soluzione: Levenberg-Marquardt a imbuto.** L'errore e' una somma di quadrati e i parametri sono circa 215: conviene la Jacobiana. Imbuto: 200 partenze x 15 passi (meta' con spettro lisciato 8 Hz), le 25 migliori x 40 (3 Hz), 8 x 250 senza lisciatura, 3 giri di salti (4 genitori x 5 figli x 40), le 3 migliori ancora x 250; tetto 9150 passi. A 6 regioni arriva al livello dei parametri veri, dove Adam no. I numeri dell'imbuto sono scelte non ottimizzate.
+
+**4. Portarlo sulla GPU** (Pietro prova su Colab, Tesla T4; il fit vero andra' sulla RTX 5080).
+- Derivate in avanti a lotti (`torch.func`): parametri pochi, residui circa 55.000.
+- Equilibrio derivato con un passo di Newton dal punto risolto; sistema lineare derivato con dZ = A^-1 (dB - dA Z), riusando inversa e soluzione: Jacobiana a 68 regioni da 8,8 a 0,96 s.
+- Spettri e Jacobiana in singola; equilibrio e stabilita' sul processore in doppia. Accettare i passi in doppia costerebbe ~6%: Pietro ha scelto di no.
+- `magma_zgetrf_batched` va in errore di memoria sulla T4 (137 matrici complesse 68x68): sostituito da Gauss-Jordan proprio (`modello/algebra.py`). Primo sospetto (controllo di stabilita') sbagliato. **Non ancora provata** la libreria alternativa cuSOLVER.
+
+**5. Accelerazioni provate e scartate: Broyden e geodetica** (Transtrum e Sethna, arXiv 1201.5885). Il primo confronto e la prima prova sui passi davano risultati falsi sulle partenze a caso per un difetto dello script di prova (parametri con le costanti, 215, travasati in un modello da 210). Corretto e rifatto: nessuna variante dimostrata migliore (togliendo una partenza la classifica si ribalta). Pietro: resta LM semplice.
+
+**6. Decisioni di Pietro sull'esperimento (2026-12-30/31).**
+- Un solo metodo nel codice, niente resti. LM anche per lo studio attorno agli ottimi (Adam da vicino tornava 0 volte su 4).
+- beta: tutti i livelli (zero, **uno = predefinito**, mittente/ricevente, tipi di regione con temperatura, per connessione).
+- Variabilita': l'imbuto del modello completo si ripete con **3 semi**; le ablazioni **una volta sola** (confermato). Si usa la soluzione migliore sul train tra tutte; nelle ablazioni si confronta la **media dei migliori** delle ripetizioni (il migliore di 3 contro 1 favorirebbe il completo).
+- Bacini: studio a parte (`bacini`, da chiedere) con partenze indipendenti senza selezione; le soluzioni finali dell'imbuto sono «parenti» e non misurano il bacino.
+- Il recupero sui finti si lancia da solo e si guarda prima del resto (la pipeline non si blocca da sola); si giudica `errore_fit` contro `errore_dei_veri`, non la mappa alfa (sui finti e' rumore).
+- Serve seguire gli esperimenti a colpo d'occhio: scopo di ciascuno e stato, globale e singolo (`utili/monitor.py`).
+- Test del modello non sul suo PC: script brevi per Colab.
+
+**7. Cosa NON e' dimostrato.** L'imbuto completo a 68 regioni non e' mai stato eseguito; nessun fit del ramo ha visto dati veri; il codice finale non e' stato eseguito (solo sintassi e import) prima della prova `colab_prova.py`, lanciata il 2026-12-31. Parametri non identificabili: conclusioni su spettro e sincronia, non sui valori.
+
+**Lezioni.** Non dire «risolto» per prove piccole sui finti; controllare che uno script di confronto usi gli stessi parametri del modello che dice di provare; non proporre scelte sulla base di una sola partenza.
 

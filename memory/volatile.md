@@ -1,23 +1,18 @@
 # Volatile — sessione corrente
 
-**Ultimo aggiornamento:** 2026-12-30
+**Ultimo aggiornamento:** 2026-12-31
 
 > Cosa stiamo facendo ORA. Sempre caricato → tienilo corto (poche decine di righe).
 > Ciò che è concluso si promuove a `teorica.md`/`file.md` e si rimuove da qui.
 
-## Dove siamo (2026-12-30)
-Refactoring FATTO e unito a `main`. Comandi: `README.md`; mappa: `file.md`; disegno: `teorica.md` §2026-12-30 e `PIANO_REFACTORING.md`.
-Provato solo qui su dati finti e reti di 6 regioni (31 test + `--prova`).
+## Dove siamo (2026-12-31)
+Ramo `ottimizzazione` passato per intero su Colab (T4) e unito a `main`. Unico metodo: imbuto Levenberg-Marquardt semplice.
+Storia e decisioni: `teorica.md` §2026-12-30/31; numeri: `risultati.md`.
+Su GPU il codice gira in miniatura; il fit completo a 68 regioni non e' mai stato eseguito.
 
-**Recupero su dati finti** (6 regioni, 5 canali, 140 sogg., 5 partenze, 1500 passi; i parametri veri danno punteggio 0,25):
-- WC: migliore 2,1 (spettro fattore 1,07, forza sincronia 0,98, mappa -0,44); le altre 13-43, quasi senza sincronia.
-- JR: migliore 69 (forza 1,0, mappa 0,75, spettro 1,30); 2 fit su 5 fermati per troppi ritorni (41).
-Quindi il fit dipende molto dalla partenza e il recupero NON e' ancora superato: prima dei dati veri va risolto (piu' partenze, partenze con sincronia, meno ritorni indietro).
-
-## Prossimi passi (sull'altro PC)
-1. `pip install -r requirements.txt`, `pytest`, `esegui.py --prova`.
-2. Limiti in `configs/limiti.yaml`: sono PROVVISORI, vanno presi dalla letteratura.
-3. Fase `dati` (estrazione da rifare: serve la parte reale), `controlli` (guardare il recupero), poi fit.
+## Prossimi passi
+1. A casa (Linux Fedora, CUDA, RTX 5080): tempo per passo; prima `--fasi anatomia controlli` (il fit recupera i parametri veri?), poi il resto.
+2. Primo fit completo a 68 regioni. Limiti in `configs/limiti.yaml` ancora PROVVISORI.
 
 ## Regole operative
 I fit lunghi li lancia Pietro. Cambiato codice o scelte: alzare `versione`. Verifica sui SOGGETTI. WC e JR: pipeline identica. Il test si apre una volta.

@@ -39,6 +39,9 @@ class Parametri:
         self.n, self.n_tipi = Cn.shape[0], int(n_tipi)
         self.archi = torch.as_tensor(Cn > 0, device=device)
         self.duro = False
+        # beta per connessione: un numero per ogni arco del connettoma; `posto` dice quale, per ogni coppia
+        self.posto = torch.zeros((self.n, self.n), dtype=torch.long, device=device)
+        self.posto[self.archi] = torch.arange(int(self.archi.sum()), device=device)
         rng = np.random.default_rng(seed)
         self.p: dict[str, torch.Tensor] = {}
         nuovo = self._nuovo
@@ -51,7 +54,7 @@ class Parametri:
                 nuovo(f"sc_{k}", np.zeros(self.n))
         if self.livelli["costanti"] != "fisso":
             for c, v in nodo.COSTANTI.items():
-                nuovo(f"log_{c}", math.log(v))
+                nuovo(f"log_{c}", math.log(iniziali.get(c, v)))
                 if self.livelli["costanti"] == "regione":
                     nuovo(f"sc_{c}", np.zeros(self.n))
         b0 = _logit(iniziali.get("beta", 0.2))
@@ -69,7 +72,7 @@ class Parametri:
             nuovo("beta_ric", 0.2 * rng.standard_normal((self.n, K)))
             nuovo("beta_mit", 0.2 * rng.standard_normal((self.n, K)))
         elif modo == "connessione":
-            nuovo("beta", np.full((self.n, self.n), b0))
+            nuovo("beta", np.full(int(self.archi.sum()), b0))
         nuovo("log_guadagno2", 2 * math.log(iniziali["guadagno"]))
         nuovo("log_fondo", math.log(max(iniziali["fondo"], 1e-9)))
 
@@ -79,23 +82,33 @@ class Parametri:
     def tensori(self) -> list:
         return list(self.p.values())
 
+    def liberi(self) -> dict:
+        """Cio' che il fit muove. Fissati i tipi, le appartenenze restano ferme."""
+        if not self.duro:
+            return self.p
+        return {k: v for k, v in self.p.items() if k not in ("beta_ric", "beta_mit")}
+
     # ---------------------------------------------------------------- valori fisici
+    @property
+    def tipo(self):
+        return next(iter(self.p.values())).dtype
+
     def _regionale(self, chiave_log, chiave_sc):
-        base = self.p[chiave_log] if chiave_log in self.p else torch.zeros((), dtype=torch.float64, device=self.device)
+        base = self.p[chiave_log] if chiave_log in self.p else torch.zeros((), dtype=self.tipo, device=self.device)
         if chiave_sc in self.p:
             x = self.p[chiave_sc]
             return torch.exp(base + x - x.mean())
-        return torch.exp(base) * torch.ones(self.n, dtype=torch.float64, device=self.device)
+        return torch.exp(base) * torch.ones(self.n, dtype=self.tipo, device=self.device)
 
     def appartenenze(self, chiave: str, temperatura: float):
         x = self.p[chiave]
         if self.duro:
-            return torch.nn.functional.one_hot(x.argmax(1), self.n_tipi).to(torch.float64)
+            return torch.nn.functional.one_hot(x.argmax(1), self.n_tipi).to(self.tipo)
         return torch.softmax(x / temperatura, dim=1)
 
     def beta(self, temperatura: float = 1.0) -> torch.Tensor:
         n, modo = self.n, self.livelli["beta"]
-        uno = torch.ones((n, n), dtype=torch.float64, device=self.device)
+        uno = torch.ones((n, n), dtype=self.tipo, device=self.device)
         if modo == "zero":
             return 0.0 * uno
         if modo == "uno":
@@ -106,14 +119,14 @@ class Parametri:
         if modo == "tipi":
             r, s = self.appartenenze("beta_ric", temperatura), self.appartenenze("beta_mit", temperatura)
             return r @ torch.sigmoid(self.p["beta_tabella"]) @ s.T
-        return torch.sigmoid(self.p["beta"])
+        return torch.sigmoid(self.p["beta"])[self.posto] * self.archi
 
     def fisici(self, temperatura: float = 1.0) -> dict:
-        zero = torch.zeros((), dtype=torch.float64, device=self.device)
+        zero = torch.zeros((), dtype=self.tipo, device=self.device)
         costanti = {}
         for c, v in self.nodo.COSTANTI.items():
             if self.livelli["costanti"] == "fisso":
-                costanti[c] = torch.full((self.n,), v, dtype=torch.float64, device=self.device)
+                costanti[c] = torch.full((self.n,), v, dtype=self.tipo, device=self.device)
             else:
                 costanti[c] = self._regionale(f"log_{c}", f"sc_{c}")
         return dict(G=torch.exp(self.p["log_G"]) if "log_G" in self.p else zero, beta=self.beta(temperatura),

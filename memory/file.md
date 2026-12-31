@@ -1,11 +1,11 @@
 # Memoria applicativa — mappa del codice
 
-**Ultimo aggiornamento:** 2026-12-30
+**Ultimo aggiornamento:** 2026-12-31
 
 > Cosa c'e', dove, come si collega. Comandi e fasi: `README.md`. Perche' delle scelte: `teorica.md` §2026-12-30.
 
 ## Ingresso
-`esegui.py configs/pipeline.yaml [--prova] [--fasi ...]` -> `scripts/{anatomia,dati,controlli,fit,ablazioni,attorno,test_finale}.py`, ognuno con `esegui(ctx)`.
+`esegui.py configs/pipeline.yaml [--prova] [--fasi ...]` -> `scripts/{anatomia,dati,controlli,fit,ablazioni,attorno,bacini,test_finale}.py`, ognuno con `esegui(ctx)`.
 `configs/pipeline.yaml` (tutte le scelte; sezione `prova` = miniatura), `configs/limiti.yaml` (intervalli PROVVISORI e intervalli di esplorazione).
 
 ## Moduli (`src/`)
@@ -18,8 +18,11 @@
 | `misure/{spettro,sincronia,picco}.py` | uguali per dati e modello |
 | `dati/{pulizia,estrazione,divisione,finti}.py` | LEMON; file misure (con parte reale); train/validazione/test; dati finti con verita' |
 | `anatomia/{connettoma,ritardi,carica,leadfield}.py` | log/lineare, rimescolato, distanza; anatomia vera o finta |
-| `fit/{errore,limiti,partenze,ottimizzatore}.py` | errore/tetto; penalita' morbida; Sobol; Adam con ritorno indietro e temperatura dei tipi |
-| `analisi/{esperimento,ablazioni,bacini,attorno,confronto}.py` | una VARIANTE = esplorazione + partenze + fit + valutazione (ripresa automatica) |
+| `fit/{errore,limiti,lm,jacobiana,imbuto}.py` | errore/tetto; penalita' morbida; Levenberg-Marquardt; Jacobiana a lotti; imbuto di partenze (unico metodo), con ripresa |
+| `modello/algebra.py` | sistemi lineari a lotti (`linalg.solve`; su GPU libreria cuSOLVER) |
+| `analisi/{piano,esperimento,parallelo,lavoro,ablazioni,bacini,attorno,confronto}.py` | piano degli esperimenti e loro scopo; una VARIANTE = imbuto per ripetizione + valutazione; piu' fit in processi separati |
+| `utili/monitor.py`, `monitor.py` | avanzamento globale e per esperimento (`results/monitor.html`, o da terminale) |
+| `prove/{crea_colab,prova_gpu}.py` | prova su Colab / GPU |
 | `figure/`, `utili/{contesto,esecuzioni,progresso,log}.py` | disegni; config, versioni, barre, avvisi |
 
 ## Convenzioni

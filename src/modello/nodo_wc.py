@@ -48,7 +48,7 @@ def residuo(v, ctx):
 def jacobiana(v, ctx):
     _, _, xe, xi = _ingressi(v, ctx)
     fe, fi = _pendenza(xe, FISSE["a_e"], FISSE["th_e"]), _pendenza(xi, FISSE["a_i"], FISSE["th_i"])
-    uno = torch.eye(fe.numel(), dtype=torch.float64, device=fe.device)
+    uno = torch.eye(fe.numel(), dtype=fe.dtype, device=fe.device)
     su = torch.cat([uno - torch.diag(fe * ctx["c_ee"]) - fe[:, None] * ctx["WE"], torch.diag(fe * ctx["c_ei"])], dim=1)
     giu = torch.cat([-torch.diag(fi * ctx["c_ie"]) - fi[:, None] * ctx["WI"], uno + torch.diag(fi * ctx["c_ii"])], dim=1)
     return torch.cat([su, giu], dim=0)

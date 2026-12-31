@@ -72,7 +72,7 @@ def lineare(v, ctx, s, K, k, sigma, lettura, smussamento_s=0.0):
     rumore = h * sigma / k
     R = None
     if lettura == "y1":                                       # y1 = v + y2
-        uno = torch.eye(v.numel(), dtype=torch.complex128, device=v.device)
+        uno = torch.eye(v.numel(), dtype=alfa.dtype, device=v.device)
         R = uno + torch.diag_embed(g * 0.25 * C * alfa) + (g * he)[:, :, None] * (K * ctx["WI"]) * d[None, None, :]
     return P, rumore, R
 

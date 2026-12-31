@@ -55,11 +55,11 @@ def formula_contro_simulazione(ctx, durata_s: float) -> tuple[list, dict]:
 def letture(ctx) -> dict:
     """Una regione sola, senza rete: che differenza fa leggere E, l'ingresso netto o l'ingresso smussato."""
     an = carica.Anatomia(np.zeros((1, 1)), np.zeros((1, 1)), np.ones((1, 1)), np.zeros((1, 3)), ["r"], ["c"])
-    f = lambda v: torch.full((1,), v, dtype=torch.float64)
+    f = lambda v: torch.full((1,), v, dtype=torch.float64, device=ctx.device)
     curve = {}
     for nome, lettura, liscio in (("E", "E", 0.0), ("ingresso netto", "ingresso_netto", 0.0), ("ingresso smussato", "ingresso_netto", 10.0)):
         rete = Rete("wc", an.C, an.D, an.L, spettro.FREQS, lettura=lettura, smussamento_ms=liscio, device=ctx.device)
-        fis = dict(G=torch.tensor(0.0, dtype=torch.float64), beta=torch.zeros((1, 1), dtype=torch.float64), spinta=f(2.5),
+        fis = dict(G=f(0.0)[0], beta=f(0.0).reshape(1, 1), spinta=f(2.5),
                    scala_tempo=f(0.4), rumore=f(1.0), costanti={k: f(v) for k, v in rete.nodo.COSTANTI.items()})
         with torch.no_grad():
             p = rete.spettro_sensori(fis)[:, 0, 0].real.cpu().numpy()
@@ -75,20 +75,26 @@ def recupero(ctx) -> list:
     base = ctx.run.cartella("controlli", "grezzi")
     for nodo in ctx.cfg["nodi"]:
         rete = esperimento.prepara_rete(ctx, nodo, ctx.cfg["modello"], spettro.FREQS)
-        _, veri = finti.modello_vero(rete, nodo, ctx.cfg["seme"] + 2)
+        par_vero, veri = finti.modello_vero(rete, nodo, ctx.cfg["seme"] + 2)
         sigla = impronta([c["soggetti"], c["epoche"]])            # dati diversi = fit diversi
         f = finti.genera(base / f"recupero_{nodo}_{sigla}.npz", rete, veri, c["soggetti"], c["epoche"], ctx.cfg["seme"])
         d = divisione.carica(f, base / f"divisione_{sigla}.json", ctx.cfg["seme"])
         d["tetto"] = esperimento.errore.tetti(d["meta_a"], d["meta_b"], d["freqs"])
         res = esperimento.esegui_variante(ctx, nodo, "recupero", ctx.cfg["modello"], unisci(ctx.cfg["fit"], c.get("fit")), d,
-                                          cartella=base / f"{nodo}_{sigla}")
+                                          cartella=base / f"{nodo}_{sigla}", fase="controlli")
         if not res:
             righe.append(dict(nodo=nodo, ok=False))
             continue
         m = res[0]["validazione"]
+        with torch.no_grad():                               # fondo dei parametri veri = quello usato per i dati
+            rete.azzera()
+            Sx = rete.spettro_sensori(veri)
+            par_vero.p["log_fondo"].fill_(float(np.log(0.02 * torch.diagonal(Sx, dim1=1, dim2=2).real.mean().item())))
+        rete.azzera()
+        vero = confronto.valuta(rete, par_vero, d["validazione"], d["freqs"], d["tetto"])[0]
         tetto = confronto.tetto_dati(d["meta_a"], d["meta_b"], d["freqs"])
         ok = confronto.realistico(m, tetto, ctx.cfg["soglie"])
-        righe.append(dict(nodo=nodo, fattore_spettro=m["fattore_spettro"], tetto_spettro=tetto["fattore_spettro"],
+        righe.append(dict(nodo=nodo, errore_fit=m["punteggio"], errore_dei_veri=vero["punteggio"], fattore_spettro=m["fattore_spettro"], tetto_spettro=tetto["fattore_spettro"],
                           mappa_alfa=m["mappa_alfa"], tetto_mappa=tetto["mappa_alfa"], forza=m["forza_sincronia"],
                           ok=ok["spettro"] and ok["sincronia"]))
     return righe
@@ -115,7 +121,10 @@ def esegui(ctx):
     if c.get("recupero", True):
         righe = recupero(ctx)
         rep += ["## Recupero su dati finti", "",
-                confronto.tabella(righe, ["nodo", "fattore_spettro", "tetto_spettro", "mappa_alfa", "tetto_mappa", "forza", "ok"]), ""]
+                "Il fit funziona se `errore_fit` e' vicino a `errore_dei_veri` (validazione). La mappa alfa sui dati finti "
+                "e' poco affidabile: non giudicare da `ok` soltanto.", "",
+                confronto.tabella(righe, ["nodo", "errore_fit", "errore_dei_veri", "fattore_spettro", "tetto_spettro", "mappa_alfa", "tetto_mappa",
+                                   "forza", "ok"]), ""]
 
     (ctx.run.cartella("controlli", "report") / "controlli.md").write_text("\n".join(rep), encoding="utf-8")
     print("\n".join(rep))

@@ -75,3 +75,39 @@ Il modello vero ha loss minore dell'altro 10 volte su 10 in tutti i casi.
 - [superato 2026-12-29] "I modelli producono 60-5000 volte meno sincronia dei dati": falso, |imcoh| dei dati ha una distorsione da epoche finite (~55-60% della forza); ora applicata anche al modello.
 - [superato 2026-12-29] Verifica tenendo fuori 12 elettrodi (`lemon_jr_regionale`, `lemon_jr_globale`, `sintetico_regionale`): la separazione va sui soggetti.
 - [superato 2026-12-29] Prima serie di penalità (`results/versioni/`): WC falliva per il calcolo del punto fisso (Newton incastrato), poi corretto.
+
+## 2026-12-31 Ramo `ottimizzazione`: metodo di fit (solo dati finti, prove del codice)
+`errore` = spettro/tetto + sincronia/tetto. Veri a 68 regioni (T4): train 0,256, validazione 0,651.
+
+**Prima (Sobol + Adam, 6 regioni, 5 canali, 5 partenze, 1500 passi; veri 0,25):** WC migliore 2,1 (le altre 13-43); JR migliore 69. CMA-ES: WC 1,53, JR 5,5.
+
+**Paesaggio:** a 0,1 dal vero l'errore passa da 0,26 a oltre 100; 25-40% di una linea casuale instabile. Da disturbo 0,05: LM torna 3/4, Adam 0/4.
+
+**Imbuto LM contro metodo precedente, validazione, seme 81, 6 regioni:**
+| nodo | veri | imbuto LM | Sobol+Adam |
+|---|---|---|---|
+| WC | 0,57 | 0,63 | 3,9 |
+| JR | 0,63 | 0,69 | 1,05 |
+
+G da 0,5 a 3,7 e beta da 1e-5 a 0,3 danno errori al livello del vero.
+
+**T4, 68 regioni, 61 canali (WC / JR):** Jacobiana lotto 64: 0,96 / 0,80 s (3,2 / 2,8 GB); lotto 210: 0,81 / 0,71 s (~10 GB); doppia 6,6 / 5,0 s; singola-doppia 8e-6 / 4e-5; un passo 1,22 / 1,07 s; fit (tetto) 3,0 / 2,7 h; 18 controlli su 18.
+
+**Broyden/geodetica, 6 partenze (1 vicina, 5 a caso), 45 s:** media geometrica rispetto al migliore della stessa partenza (tutte / senza la 2): ogni passo 2,54/1,21; +geodetica 1,53/1,67; Broyden 3: 2,68/1,37; 3+geo 2,94/1,54; 5+geo 2,57/1,59; 10+geo 3,65/1,89. Una partenza a caso arriva a ~0,85 in 45 s; altre restano bloccate a 180-235.
+
+**Stime non misurate (RTX 5080, supposta 2-3x la T4):** ~1-1,5 h per fit; pipeline com'e' (15 fit per nodo: 1 recupero, 3 completo, 11 ablazioni) ~30-45 h per i due nodi.
+
+## 2026-12-31: primo giro del codice finale su T4
+
+- Passati: 19 test, beta tipi / connessione / mittente_ricevente, Jacobiana GPU contro processore (wc 4e-5, jr 5e-7).
+- Caduta la pipeline in miniatura alla fase `controlli` (tensori su processore in `letture`): corretto, da rilanciare.
+- Due fit insieme: guadagno 0.99 (wc) e 0.97 (jr), cioe' nessuno: `in_parallelo` resta 1 sulla T4.
+- 68 regioni: 1.18 s/passo wc (3.0 h per fit al tetto), 1.05 s jr (2.7 h), 3.3 GB.
+- Solutore, 137 matrici 68x68 in singola: Gauss-Jordan proprio 45 ms, cuSOLVER 2 ms, errore equivalente. Adottato cuSOLVER, tolto il Gauss-Jordan: il guasto era di MAGMA, non di `linalg.solve`. Effetto sul tempo per passo non ancora misurato.
+
+## 2026-12-31: secondo giro su T4, tutto passato
+
+- 19 test e pipeline intera in miniatura (con bacini, 2 fit in parallelo) superati; β nei tre modi alternativi gira.
+- cuSOLVER: complex64 3 ms (scarto 3e-5), complex128 19 ms (scarto 2e-14).
+- 68 regioni: 1.145 s/passo wc (prima 1.179), 0.984 s jr (prima 1.048): il solutore accorcia il passo di 3-6%. Fit al tetto: 2.9 h wc, 2.5 h jr.
+- Due fit insieme: 1.06 e 1.03 volte: nessun guadagno.

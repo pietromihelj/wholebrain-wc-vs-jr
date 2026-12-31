@@ -23,10 +23,9 @@ def figura_fit(percorso, freqs, gruppo, risultato, titolo: str):
     ax[0, 1].set_xlabel("Hz")
     h = z["storia"]
     if len(h):
-        ax[0, 2].semilogy(h[:, 1], label="spettro / tetto")
-        ax[0, 2].semilogy(h[:, 2], label="sincronia / tetto")
-        ax[0, 2].legend(frameon=False)
-    ax[0, 2].set_title("C  Errore durante il fit (train)", loc="left")
+        ax[0, 2].semilogy(h, color="#4a6fa5")
+    ax[0, 2].set_title("C  Errore migliore durante la ricerca (train)", loc="left")
+    ax[0, 2].set_xlabel("ottimizzazioni")
     alfa = spettro.maschera(freqs, "alfa")
     mappe = [("D  dati: sincronia alfa", gruppo.eccesso[alfa].mean(0)), ("E  modello", z["eccesso_val"][alfa].mean(0))]
     for a, (nome, m) in zip(ax[1], mappe):

@@ -4,6 +4,7 @@
     python esegui.py --prova                  versione minuscola con dati finti, per controllare che giri
     python esegui.py --fasi fit ablazioni     solo alcune fasi
     python esegui.py --fasi test --conferma-test
+    python monitor.py --segui                 come stanno andando (o results/monitor.html nel browser)
 """
 import importlib.util
 import sys
@@ -11,10 +12,12 @@ from pathlib import Path
 
 RADICE = Path(__file__).resolve().parent
 sys.path.insert(0, str(RADICE))
+from src.analisi import piano  # noqa: E402
+from src.utili import monitor  # noqa: E402
 from src.utili.contesto import Contesto, argomenti, leggi_config  # noqa: E402
 
 FASI = dict(anatomia="anatomia", dati="dati", controlli="controlli", fit="fit", ablazioni="ablazioni", attorno="attorno",
-            test="test_finale")
+            bacini="bacini", test="test_finale")
 
 
 def fase(nome: str):
@@ -32,6 +35,10 @@ def main(argv=None):
     ctx = Contesto(leggi_config(a.config, a.prova))
     print(f"esecuzione: {ctx.run.cartella_base}  (dispositivo: {ctx.device})")
     scelte = a.fasi or ctx.cfg["fasi"]
+    base = ctx.run.cartella("monitor")
+    (base / "macchina.json").write_text(f'{{"in_parallelo": {int(ctx.cfg.get("in_parallelo", 1))}}}', encoding="utf-8")
+    monitor.dichiara(ctx.run.cartella_base, piano.tutti(ctx.cfg, scelte))
+    print(f"monitor: {ctx.run.radice / 'monitor.html'}  (oppure: python monitor.py --segui)")
     for nome in [f for f in FASI if f in scelte]:                 # sempre nell'ordine della pipeline
         print(f"\n=== {nome} ===", flush=True)
         if nome == "test":

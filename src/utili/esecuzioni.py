@@ -88,9 +88,11 @@ class Esecuzione:
         """Ricorda quali dati usa questa esecuzione e si ferma se cambiano."""
         info = json.loads(self.info_file.read_text(encoding="utf-8"))
         h = impronta_file(percorso)
-        if info.setdefault("dati", h) != h:
+        if "dati" not in info:
+            info["dati"] = h
+            self.info_file.write_text(json.dumps(info, indent=1), encoding="utf-8")
+        elif info["dati"] != h:
             raise SystemExit(f"I dati in {percorso} non sono quelli di {self.cartella_base.name}: aumentare `versione`.")
-        self.info_file.write_text(json.dumps(info, indent=1), encoding="utf-8")
 
     def cartella(self, fase: str, tipo: str | None = None) -> Path:
         p = self.cartella_base / fase / tipo if tipo else self.cartella_base / fase
