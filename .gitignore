@@ -28,6 +28,9 @@ results/prove/
 results/log/
 progresso.json
 
+# file unico per Colab, si rigenera con prove/crea_colab.py
+prove/colab_prova.py
+
 # Python
 __pycache__/
 *.pyc

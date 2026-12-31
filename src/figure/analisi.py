@@ -21,15 +21,17 @@ def figura_ablazioni(percorso, righe: list, titolo: str):
     plt.close(fig)
 
 
-def figura_bacini(percorso, analisi: dict, titolo: str):
-    fig, ax = plt.subplots(1, 3, figsize=(16, 4.5), constrained_layout=True)
+def figura_bacini(percorso, analisi: dict, titolo: str, con_quote: bool = False):
+    """`con_quote`: solo per partenze indipendenti (fase `bacini`) la quota per ottimo misura il bacino."""
+    fig, ax = plt.subplots(1, 3 if con_quote else 2, figsize=(16, 4.5), constrained_layout=True)
     for a, (M, t) in zip(ax, ((analisi["D_eeg"], "distanza tra gli EEG"), (analisi["D_par"], "distanza tra i parametri"))):
         im = a.imshow(M, cmap="magma")
         a.set_title(t, loc="left")
         a.set_xlabel("partenza")
         fig.colorbar(im, ax=a)
-    ax[2].bar([r["ottimo"] for r in analisi["ottimi"]], [r["bacino"] for r in analisi["ottimi"]], color="#4a6fa5")
-    ax[2].set_title("quota di partenze per ottimo", loc="left")
+    if con_quote:
+        ax[2].bar([r["ottimo"] for r in analisi["ottimi"]], [r["bacino"] for r in analisi["ottimi"]], color="#4a6fa5")
+        ax[2].set_title("quota di partenze per ottimo", loc="left")
     fig.suptitle(f"{titolo}. Scuro nel primo e chiaro nel secondo = parametri diversi che danno lo stesso EEG.")
     fig.savefig(percorso, dpi=110)
     plt.close(fig)

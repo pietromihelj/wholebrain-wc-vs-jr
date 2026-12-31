@@ -1,5 +1,5 @@
-"""Studio attorno all'ottimo: (1) si varia UN parametro con gli altri fissi; (2) si riparte da li' e si guarda se
-il fit torna indietro o se gli altri compensano."""
+"""Studio attorno all'ottimo: (1) si varia UN parametro con gli altri fissi; (2) si riparte da li' con LM e si guarda
+se il fit torna indietro o se gli altri compensano."""
 from __future__ import annotations
 
 import warnings
@@ -7,10 +7,10 @@ import warnings
 import numpy as np
 import torch
 
-from ..fit import errore, limiti as lim, ottimizzatore
+from ..fit import limiti as lim, lm
 from ..modello.rete import staccati
 from . import confronto
-from .esperimento import carica_parametri
+from .esperimento import bersaglio_di, carica_parametri
 
 
 def _cambia(fisici: dict, nome: str, fattore: float) -> dict:
@@ -68,14 +68,19 @@ def riparti(ctx, rete, mod, risultato, nome: str, fattore: float, cfg_fit: dict,
             par.p["beta"].fill_(float(np.log(v / (1 - v))))
         else:
             par.p[chiave] += float(np.log(fattore))
-    b = errore.bersaglio(dati["train"], dati["freqs"], dati["tetto"], rete.device)
+    b = bersaglio_di(cfg_fit, dati, "train", rete.device)
+    T = risultato["temperatura"]
+    extra = (cfg_fit["peso_regioni"], cfg_fit["peso_limiti"], lim.intervalli(ctx.cfg["limiti"], rete.nodo.NOME))
     try:
-        res = ottimizzatore.fit(rete, par, b, dict(cfg_fit, passi=passi), lim.intervalli(ctx.cfg["limiti"], rete.nodo.NOME))
+        lm.fit(rete, par, b, passi, extra=extra, temperatura=T, lotto=cfg_fit["jacobiana"]["lotto"],
+               precisione=cfg_fit["jacobiana"]["precisione"])
     except RuntimeError as e:
+        if lm.guasto(e):
+            raise
         warnings.warn(f"nuovo fit da {nome} x {fattore}: {e}")
         return {}
-    m, _ = confronto.valuta(rete, par, dati["train"], dati["freqs"], dati["tetto"], res["temperatura"])
+    m, _ = confronto.valuta(rete, par, dati["train"], dati["freqs"], dati["tetto"], T)
     with torch.no_grad():
-        v = par.fisici(res["temperatura"])
+        v = par.fisici(T)
         valore = v["costanti"][nome] if nome in v["costanti"] else v[nome]
     return dict(fattore_di_partenza=fattore, punteggio=m["punteggio"], valore_finale=float(valore.mean()))

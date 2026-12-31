@@ -41,15 +41,17 @@ def test_limiti_morbidi():
 @pytest.mark.slow
 def test_pipeline_intera_in_miniatura(tmp_path):
     cfg = yaml.safe_load(CFG.read_text(encoding="utf-8"))
+    cfg["fasi"] = cfg["fasi"] + ["bacini"]
     cfg["prova"] = unisci(cfg["prova"], dict(risultati=str(tmp_path), iperparametri={"fit.peso_regioni": [0.1, 2.0]},
-                                             controlli=dict(recupero=True, fit=dict(passi=4))))
+                                             controlli=dict(recupero=True), in_parallelo=2))
     (tmp_path / "p.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
     shutil.copy(CFG.parent / "limiti.yaml", tmp_path / "limiti.yaml")
     esegui.main([str(tmp_path / "p.yaml"), "--prova"])
     esegui.main([str(tmp_path / "p.yaml"), "--prova", "--fasi", "test", "--conferma-test"])
     base = next((tmp_path / "prove" / "esecuzioni").iterdir())
     for f in ("dati/report/dati.md", "controlli/report/controlli.md", "fit/report/wc.md", "fit/report/jr.md",
-              "ablazioni/report/jr.md", "attorno/report/wc.md", "test/report/test.md"):
+              "ablazioni/report/jr.md", "attorno/report/wc.md", "bacini/report/wc.md", "monitor/index.html",
+              "test/report/test.md"):
         assert (base / f).exists(), f
     assert list((base / "fit" / "figure").glob("*.png"))
     prima = {f: f.stat().st_mtime_ns for f in base.rglob("partenza_*.json")}

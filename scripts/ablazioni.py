@@ -2,8 +2,10 @@
 import sys
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.analisi import ablazioni, confronto, esperimento  # noqa: E402
+from src.analisi import ablazioni, confronto, esperimento, parallelo, piano  # noqa: E402
 from src.figure import analisi as fig  # noqa: E402
 from src.utili.contesto import da_riga_di_comando  # noqa: E402
 
@@ -13,27 +15,36 @@ def esegui(ctx):
     cfg = ctx.cfg
     tutte = ablazioni.varianti(cfg["modello"], cfg.get("ablazioni") or [], cfg.get("varianti"))
     for nodo in cfg["nodi"]:
-        pieno = esperimento.esegui_variante(ctx, nodo, "completo", cfg["modello"], cfg["fit"], dati)
+        parallelo.avvia(ctx, piano.lavori(cfg, "ablazioni", nodo))
+        pieno = esperimento.esegui_variante(ctx, nodo, "completo", cfg["modello"], cfg["fit"], dati, fase="ablazioni")
         if not pieno:
             continue
-        sp = esperimento.spread(pieno)
+        sp, affidabile = esperimento.spread(pieno)
         base = pieno[0]["validazione"]
-        righe = [dict(variante="completo", **base, differenza=0.0, serve="-")]
+        media = float(np.mean(esperimento.migliori_per_ripetizione(pieno)))
+        righe = [dict(variante="completo", **dict(base, punteggio=media), differenza=0.0, serve="-")]
         for nome, mod in tutte.items():
-            res = esperimento.esegui_variante(ctx, nodo, nome, mod, cfg["fit"], dati)
+            res = esperimento.esegui_variante(ctx, nodo, nome, mod, cfg["fit"], dati, fase="ablazioni")
             if not res:
                 continue
-            m = res[0]["validazione"]
-            soglia = max(sp, esperimento.spread(res))
-            d = m["punteggio"] - base["punteggio"]
-            righe.append(dict(variante=nome, **m, differenza=d, serve="si" if d > soglia else ("meglio senza" if d < -soglia else "no")))
+            # si confrontano le MEDIE dei migliori: scegliere il migliore di tre contro uno solo favorirebbe il completo
+            altra = float(np.mean(esperimento.migliori_per_ripetizione(res)))
+            sd, ok = esperimento.spread(res)
+            soglia = max([x for x, buona in ((sp, affidabile), (sd, ok)) if buona] or [sp, sd])
+            d = altra - media
+            serve = "si" if d > soglia else ("meglio senza" if d < -soglia else "no")
+            if not (affidabile and ok):
+                serve += " (da confermare)"
+            righe.append(dict(variante=nome, **dict(res[0]["validazione"], punteggio=altra), differenza=d, serve=serve))
         fig.figura_ablazioni(ctx.run.cartella("ablazioni", "figure") / f"{nodo}.png", righe, nodo.upper())
         rep = [f"# Ablazioni {nodo.upper()} (validazione)", "",
-               f"`serve` = togliendola il punteggio peggiora piu' di quanto variano le partenze ({sp:.3g}).", "",
+               f"`punteggio` = media dei migliori di ogni ripetizione (le altre colonne sono della soluzione migliore).", "",
+               f"`serve` = togliendola il punteggio peggiora piu' di quanto oscilla da solo ({sp:.3g}). `da confermare` = "
+               "l'ablazione ha una sola ripetizione: per confermare, aumentare `ripetizioni` per quella variante.", "",
                confronto.tabella(righe, ["variante", "punteggio", "differenza", "serve", "fattore_spettro", "mappa_alfa",
                                          "forza_sincronia", "picchi_canali", "parametri", "aic", "bic"]), ""]
         (ctx.run.cartella("ablazioni", "report") / f"{nodo}.md").write_text("\n".join(rep), encoding="utf-8")
-        ctx.run.registra("ablazioni", nodo, ", ".join(r["variante"] for r in righe if r["serve"] == "si") or "nessuna serve")
+        ctx.run.registra("ablazioni", nodo, ", ".join(r["variante"] for r in righe if r["serve"].startswith("si")) or "nessuna serve")
         print("\n".join(rep))
 
 

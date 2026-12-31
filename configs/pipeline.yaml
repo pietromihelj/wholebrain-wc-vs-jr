@@ -37,28 +37,28 @@ modello:                         # questo e' il modello "completo": le ablazioni
     rumore: regione              # uno | regione
     costanti: uno                # fisso | uno | regione
 
-fit:
-  metodo: adam                   # adam (partenze + gradiente) | lm (imbuto di partenze con Levenberg-Marquardt)
+fit:                             # un solo metodo: imbuto di partenze con Levenberg-Marquardt
   imbuto: {partenze: 200, brevi: 15, medie: 40, lunghe: 250, tieni: 8, giri: 3, genitori: 4, figli: 5, raggio: 0.15, liscio: [8.0, 3.0]}
-  partenze: 30
-  passi: 1500
-  lr: 0.02
-  ricerca: sobol                 # come si trovano le partenze: sobol | evolutiva (CMA-ES sui parametri globali)
-  punti_esplorazione: 512        # solo sobol
-  evolutiva: {ricerche: 8, popolazione: 24, generazioni: 30, sigma: 0.25}      # solo evolutiva
-  controllo_ogni: 10
-  margine: {peso: 0.0, soglia: 0.2, smorzamento: 0.002}  # penalita' vicino all'instabilita'; peso 0 = spenta
-  tappe: {frazione: 0.0, inizio: 0.1}      # sincronia da `inizio` a peso pieno in questa frazione dei passi; 0 = spento
+  jacobiana: {precisione: singola, lotto: 64}      # lotto = parametri derivati insieme (piu' alto = piu' memoria GPU)
   peso_spettro: 1.0
   peso_sincronia: 1.0
   peso_regioni: 0.5              # PROPOSTA: da scegliere in validazione
   peso_limiti: 100.0             # PROPOSTA
-  temperatura: {iniziale: 1.0, finale: 0.05, frazione: 0.7}    # solo beta: tipi
+  temperatura: {iniziale: 1.0, finale: 0.05, gradini: 4, passi: 40}    # solo beta: tipi
+
+ripetizioni:                     # imbuti con semi diversi: misurano quanto oscilla il risultato da solo
+  completo: 3
+  altre: 1
+  extra: {}                      # per le ablazioni dubbie, es. {beta_zero: 3}: si aggiungono senza rifare le gia' fatte
+
+in_parallelo: 1                  # fit contemporanei sulla stessa GPU (provare 2 e misurare)
+
+bacini: {partenze: 40, passi: 250}                 # fase `bacini`, da chiedere: partenze indipendenti senza selezione
 
 iperparametri: {}                # uno alla volta, scelti in validazione. Esempio:
 # iperparametri:
 #   modello.parametri.n_tipi: [2, 3, 4, 6]
-#   fit.temperatura.frazione: [0.5, 0.7, 0.9]
+#   fit.temperatura.gradini: [3, 4, 6]
 #   fit.peso_regioni: [0.1, 0.5, 2.0]
 
 ablazioni: [rete, connettoma_rimescolato, connettoma_distanza, connettoma_lineare, ritardi_nulli, ritardi_uguali,
@@ -69,14 +69,14 @@ attorno:
   parametri: [G, beta, spinta, scala_tempo]          # anche una costante, es. C o c_ee
   fattori: [0.5, 0.7, 0.85, 1.0, 1.15, 1.3, 1.5]
   riparti_da: [0.8, 1.2]
-  passi: 500
+  passi: 100                     # passi di LM di ogni nuovo fit
 
 controlli:
   durata_simulazione_s: 200
   recupero: true
   soggetti: 140
   epoche: 230
-  fit: {partenze: 5}
+  fit: {}                        # modifiche al fit per il solo recupero
 
 soglie:                          # "realistico": provvisorie, da guardare sui risultati
   spettro_sopra_tetto: 0.10
@@ -89,7 +89,9 @@ prova:                           # usato con --prova: minuscolo, solo per contro
   nodi: [wc, jr]
   anatomia: {sorgente: finta, regioni: 6, canali: 5}
   dati: {sorgente: finti, finti: {nodo: wc, soggetti: 16, epoche: 100}}
-  fit: {partenze: 2, passi: 8, punti_esplorazione: 24, controllo_ogni: 4, imbuto: {partenze: 4, brevi: 2, medie: 3, lunghe: 4, tieni: 2, giri: 1, genitori: 1, figli: 2}, evolutiva: {ricerche: 2, popolazione: 8, generazioni: 3}}
+  fit: {imbuto: {partenze: 4, brevi: 2, medie: 3, lunghe: 4, tieni: 2, giri: 1, genitori: 1, figli: 2}, temperatura: {passi: 2}}
+  ripetizioni: {completo: 2, altre: 1}
+  bacini: {partenze: 3, passi: 4}
   ablazioni: [rete, beta_zero]
   attorno: {parametri: [beta], fattori: [0.8, 1.0, 1.2], riparti_da: [1.2], passi: 4}
-  controlli: {durata_simulazione_s: 20, soggetti: 16, epoche: 100, fit: {partenze: 1}}
+  controlli: {durata_simulazione_s: 20, soggetti: 16, epoche: 100}
