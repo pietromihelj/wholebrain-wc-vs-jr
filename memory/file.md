@@ -19,7 +19,7 @@
 | `dati/{pulizia,estrazione,divisione,finti}.py` | LEMON; file misure (con parte reale); train/validazione/test; dati finti con verita' |
 | `anatomia/{connettoma,ritardi,carica,leadfield}.py` | log/lineare, rimescolato, distanza; anatomia vera o finta |
 | `fit/{errore,limiti,lm,jacobiana,imbuto}.py` | errore/tetto; penalita' morbida; Levenberg-Marquardt; Jacobiana a lotti; imbuto di partenze (unico metodo), con ripresa |
-| `modello/algebra.py` | sistemi lineari a lotti (su GPU eliminazione propria) |
+| `modello/algebra.py` | sistemi lineari a lotti (`linalg.solve`; su GPU libreria cuSOLVER) |
 | `analisi/{piano,esperimento,parallelo,lavoro,ablazioni,bacini,attorno,confronto}.py` | piano degli esperimenti e loro scopo; una VARIANTE = imbuto per ripetizione + valutazione; piu' fit in processi separati |
 | `utili/monitor.py`, `monitor.py` | avanzamento globale e per esperimento (`results/monitor.html`, o da terminale) |
 | `prove/{crea_colab,prova_gpu}.py` | prova su Colab / GPU |

@@ -35,6 +35,8 @@ def sezione(titolo, comando):
         righe.append(riga)
         print(riga, end="", flush=True)
     p.wait()
+    with open(W / "uscita.txt", "a", encoding="utf-8") as f:
+        f.write("\n" + "=" * 20 + " " + titolo + "\n" + "".join(righe))
     ESITI.append((titolo, "OK" if p.returncode == 0 else "FALLITA", time.time() - t0))
 
 
@@ -60,17 +62,13 @@ sezione("5. monitor (testo)", [py, "monitor.py"])
 pagine = sorted(W.glob("**/monitor/index.html"), key=lambda p: p.stat().st_mtime)
 if pagine:
     cartella = max(pagine, key=lambda p: len(list(p.parent.glob("*.html")))).parent
+    shutil.copy(W / "uscita.txt", cartella / "uscita.txt")
     shutil.make_archive(str(W.parent / "monitor"), "zip", cartella)
     print("\nPagine del monitor in", str(W.parent / "monitor.zip"), "(scaricarle e aprire index.html)")
-    try:
-        from IPython.display import HTML, display
-        display(HTML((cartella / "index.html").read_text(encoding="utf-8")))
-    except ImportError:
-        pass
 
-print("\n" + "=" * 20, "RIASSUNTO")
-for titolo, esito, secondi in ESITI:
-    print("%-8s %5.0f s  %s" % (esito, secondi, titolo))
+riassunto = "\n".join("%-8s %5.0f s  %s" % (esito, secondi, titolo) for titolo, esito, secondi in ESITI)
+print("\n" + "=" * 20, "RIASSUNTO\n" + riassunto)
+print("Tutta l'uscita e' anche in", str(W / "uscita.txt"))
 '''
 
 

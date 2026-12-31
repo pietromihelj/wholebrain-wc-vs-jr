@@ -1,7 +1,7 @@
 """Controlli sulla GPU, a sezioni. Di solito si lancia dentro `colab_prova.py` (vedi crea_colab.py); sul PC con la GPU:
 
     python prove/prova_gpu.py tutto          (controlli, velocita', uno contro due fit)
-    python prove/prova_gpu.py solutori       (eliminazione nostra contro la libreria cuSOLVER)
+    python prove/prova_gpu.py solutori       (cuSOLVER contro il processore)
 """
 from __future__ import annotations
 
@@ -58,27 +58,23 @@ def confronto():
 
 
 def solutori():
-    print("== sistemi lineari: 137 matrici complesse 68 x 68 in singola")
-    from src.modello.algebra import eliminazione
+    print("== sistemi lineari a lotti con cuSOLVER: 137 matrici complesse 68 x 68, GPU contro processore")
+    from src.modello.algebra import risolvi
     torch.manual_seed(0)
     A = torch.eye(68, dtype=torch.complex128) - 0.15 * torch.randn(137, 68, 68, dtype=torch.complex128)
     B = torch.randn(137, 68, 136, dtype=torch.complex128)
     vero = torch.linalg.solve(A, B)
-    A, B = A.to(torch.complex64).to(GPU), B.to(torch.complex64).to(GPU)
-
-    def misura(nome, f):
-        f()                                                   # il primo giro paga l'avvio
+    for tipo, limite in ((torch.complex64, 1e-3), (torch.complex128, 1e-9)):
+        a, b = A.to(tipo).to(GPU), B.to(tipo).to(GPU)
+        risolvi(a, b)                                          # il primo giro paga l'avvio
         torch.cuda.synchronize()
         t0 = time.time()
         for _ in range(5):
-            X = f()
+            X = risolvi(a, b)
         torch.cuda.synchronize()
+        nome = str(tipo).split(".")[1]
         print("  %-28s %.3f s a chiamata" % (nome, (time.time() - t0) / 5), flush=True)
-        controlla("%s: scarto dal processore" % nome, float((X.cpu().to(torch.complex128) - vero).norm() / vero.norm()), 1e-3)
-
-    misura("eliminazione nostra", lambda: eliminazione(A, B))
-    torch.backends.cuda.preferred_linalg_library("cusolver")
-    misura("torch.linalg.solve cuSOLVER", lambda: torch.linalg.solve(A, B))
+        controlla("%s: scarto dal processore" % nome, float((X.cpu().to(torch.complex128) - vero).norm() / vero.norm()), limite)
 
 
 def passi(nodo, beta="uno"):

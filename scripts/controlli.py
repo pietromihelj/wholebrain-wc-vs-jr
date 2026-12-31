@@ -55,11 +55,11 @@ def formula_contro_simulazione(ctx, durata_s: float) -> tuple[list, dict]:
 def letture(ctx) -> dict:
     """Una regione sola, senza rete: che differenza fa leggere E, l'ingresso netto o l'ingresso smussato."""
     an = carica.Anatomia(np.zeros((1, 1)), np.zeros((1, 1)), np.ones((1, 1)), np.zeros((1, 3)), ["r"], ["c"])
-    f = lambda v: torch.full((1,), v, dtype=torch.float64)
+    f = lambda v: torch.full((1,), v, dtype=torch.float64, device=ctx.device)
     curve = {}
     for nome, lettura, liscio in (("E", "E", 0.0), ("ingresso netto", "ingresso_netto", 0.0), ("ingresso smussato", "ingresso_netto", 10.0)):
         rete = Rete("wc", an.C, an.D, an.L, spettro.FREQS, lettura=lettura, smussamento_ms=liscio, device=ctx.device)
-        fis = dict(G=torch.tensor(0.0, dtype=torch.float64), beta=torch.zeros((1, 1), dtype=torch.float64), spinta=f(2.5),
+        fis = dict(G=f(0.0)[0], beta=f(0.0).reshape(1, 1), spinta=f(2.5),
                    scala_tempo=f(0.4), rumore=f(1.0), costanti={k: f(v) for k, v in rete.nodo.COSTANTI.items()})
         with torch.no_grad():
             p = rete.spettro_sensori(fis)[:, 0, 0].real.cpu().numpy()
