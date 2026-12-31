@@ -38,6 +38,8 @@ modello:                         # questo e' il modello "completo": le ablazioni
     costanti: uno                # fisso | uno | regione
 
 fit:
+  metodo: adam                   # adam (partenze + gradiente) | lm (imbuto di partenze con Levenberg-Marquardt)
+  imbuto: {partenze: 200, brevi: 15, medie: 40, lunghe: 250, tieni: 8, giri: 3, genitori: 4, figli: 5, raggio: 0.15, liscio: [8.0, 3.0]}
   partenze: 30
   passi: 1500
   lr: 0.02
@@ -87,7 +89,7 @@ prova:                           # usato con --prova: minuscolo, solo per contro
   nodi: [wc, jr]
   anatomia: {sorgente: finta, regioni: 6, canali: 5}
   dati: {sorgente: finti, finti: {nodo: wc, soggetti: 16, epoche: 100}}
-  fit: {partenze: 2, passi: 8, punti_esplorazione: 24, controllo_ogni: 4, evolutiva: {ricerche: 2, popolazione: 8, generazioni: 3}}
+  fit: {partenze: 2, passi: 8, punti_esplorazione: 24, controllo_ogni: 4, imbuto: {partenze: 4, brevi: 2, medie: 3, lunghe: 4, tieni: 2, giri: 1, genitori: 1, figli: 2}, evolutiva: {ricerche: 2, popolazione: 8, generazioni: 3}}
   ablazioni: [rete, beta_zero]
   attorno: {parametri: [beta], fattori: [0.8, 1.0, 1.2], riparti_da: [1.2], passi: 4}
   controlli: {durata_simulazione_s: 20, soggetti: 16, epoche: 100, fit: {partenze: 1}}

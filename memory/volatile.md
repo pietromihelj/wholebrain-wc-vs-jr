@@ -21,6 +21,11 @@ Provato solo qui su dati finti e reti di 6 regioni (32 test + `--prova`).
 Prossimo tentativo proposto (non deciso): penalita' che cresce vicino all'instabilita', al posto del solo ritorno indietro.
 La scelta e' `fit: ricerca:` in `configs/pipeline.yaml` (default `sobol`).
 
+**Studio notturno 2026-12-30, ramo `ottimizzazione` (NON unito a main; decide Pietro). Dettagli: `prove/README.md`.**
+- `fit: metodo: lm` (imbuto di partenze con Levenberg-Marquardt, `src/fit/imbuto.py`) arriva al livello dei parametri veri su 2 dataset finti; default resta `adam`.
+- Penalita' di margine e fit a tappe non aiutano. Mappa alfa di WC = rumore sui finti (anche il vero e' negativo).
+- Parametri non identificabili. Limiti: lm non gestisce beta `tipi`; a 68 regioni costa ore per fit (stima).
+
 Quindi il fit dipende molto dalla partenza e il recupero NON e' ancora superato: prima dei dati veri va risolto (piu' partenze, partenze con sincronia, meno ritorni indietro).
 
 ## Prossimi passi (sull'altro PC)

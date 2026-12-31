@@ -18,7 +18,7 @@
 | `misure/{spettro,sincronia,picco}.py` | uguali per dati e modello |
 | `dati/{pulizia,estrazione,divisione,finti}.py` | LEMON; file misure (con parte reale); train/validazione/test; dati finti con verita' |
 | `anatomia/{connettoma,ritardi,carica,leadfield}.py` | log/lineare, rimescolato, distanza; anatomia vera o finta |
-| `fit/{errore,limiti,partenze,evolutiva,ottimizzatore}.py` | errore/tetto; penalita' morbida; Sobol; CMA-ES sui globali; Adam con ritorno indietro e temperatura dei tipi |
+| `fit/{errore,limiti,partenze,evolutiva,ottimizzatore,lm,imbuto}.py` | errore/tetto; penalita' morbida; Sobol; CMA-ES sui globali; Adam con ritorno indietro e temperatura dei tipi |
 | `analisi/{esperimento,ablazioni,bacini,attorno,confronto}.py` | una VARIANTE = esplorazione + partenze + fit + valutazione (ripresa automatica) |
 | `figure/`, `utili/{contesto,esecuzioni,progresso,log}.py` | disegni; config, versioni, barre, avvisi |
 

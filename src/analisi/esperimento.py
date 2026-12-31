@@ -12,7 +12,7 @@ import numpy as np
 
 from ..anatomia import connettoma, ritardi
 from ..dati import divisione
-from ..fit import errore, evolutiva, limiti as lim, ottimizzatore, partenze
+from ..fit import errore, evolutiva, imbuto, limiti as lim, ottimizzatore, partenze
 from ..modello.parametri import LIVELLI, Parametri
 from ..modello.rete import Rete, staccati
 from ..utili.esecuzioni import impronta
@@ -70,6 +70,10 @@ def esegui_variante(ctx, nodo: str, nome: str, mod: dict, cfg_fit: dict, dati: d
     b = errore.bersaglio(dati["train"], freqs, tetto, rete.device)
     intervalli = lim.intervalli(ctx.cfg["limiti"], nodo)
 
+    if cfg_fit.get("metodo", "adam") == "lm":
+        _esegui_lm(ctx, nodo, nome, mod, cfg_fit, dati, rete, b, intervalli, dove)
+        return leggi_variante(dove)
+
     elenco = dove / "partenze.json"
     if elenco.exists():
         inizi = json.loads(elenco.read_text(encoding="utf-8"))
@@ -114,16 +118,38 @@ def esegui_variante(ctx, nodo: str, nome: str, mod: dict, cfg_fit: dict, dati: d
                 warnings.warn(f"{nodo} {nome} partenza {j}: {e}")
                 uscita.write_text(json.dumps(dict(errore=str(e))), encoding="utf-8")
                 continue
-            valori = {k: fis[k].cpu().numpy() for k in ("G", "beta", "spinta", "scala_tempo", "rumore")}
-            valori.update({f"cost_{k}": v.cpu().numpy() for k, v in fis["costanti"].items()})
-            np.savez(dove / f"partenza_{j:03d}.npz", storia=res["storia"], log_psd=vett["log_psd"], eccesso=vett["eccesso"],
-                     log_psd_val=vett_val["log_psd"], eccesso_val=vett_val["eccesso"], **valori,
-                     **{f"par_{k}": v for k, v in par.stato().items()})
-            uscita.write_text(json.dumps(dict(train=train, validazione=val, partenza=partenza, ritorni=res["ritorni"],
-                              passi=res["passi_fatti"], motivi=res["motivi"], temperatura=res["temperatura"], duro=par.duro, tipi=res["tipi"],
-                              fuori_limiti=lim.fuori(fis, intervalli)), indent=1), encoding="utf-8")
+            _salva(uscita, rete, par, dati, res, partenza, intervalli, train, vett, val, vett_val, fis)
     P.close()
     return leggi_variante(dove)
+
+
+def _salva(uscita, rete, par, dati, res, partenza, intervalli, train, vett, val, vett_val, fis):
+    valori = {k: fis[k].cpu().numpy() for k in ("G", "beta", "spinta", "scala_tempo", "rumore")}
+    valori.update({f"cost_{k}": v.cpu().numpy() for k, v in fis["costanti"].items()})
+    np.savez(uscita.with_suffix(".npz"), storia=res["storia"], log_psd=vett["log_psd"], eccesso=vett["eccesso"],
+             log_psd_val=vett_val["log_psd"], eccesso_val=vett_val["eccesso"], **valori,
+             **{f"par_{k}": v for k, v in par.stato().items()})
+    uscita.write_text(json.dumps(dict(train=train, validazione=val, partenza=partenza, ritorni=res["ritorni"],
+                      passi=res["passi_fatti"], motivi=res["motivi"], temperatura=res["temperatura"], duro=par.duro,
+                      tipi=res["tipi"], fuori_limiti=lim.fuori(fis, intervalli)), indent=1), encoding="utf-8")
+
+
+def _esegui_lm(ctx, nodo, nome, mod, cfg_fit, dati, rete, b, intervalli, dove):
+    """Imbuto di partenze con Levenberg-Marquardt: fa da esplorazione e da fit insieme."""
+    if (dove / "partenza_000.json").exists():
+        return
+    P.open(f"{nodo} {nome}: imbuto LM", 1, two_lines=False)
+    with P.fit("imbuto", timed=False):
+        finali = imbuto.cerca(rete, b, livelli(mod), ctx.cfg["esplorazione"][nodo], intervalli, cfg_fit, ctx.cfg["seme"], P.frac)
+    P.close()
+    for j, r in enumerate(finali):
+        par = r["par"]
+        train, vett = confronto.valuta(rete, par, dati["train"], dati["freqs"], dati["tetto"])
+        val, vett_val = confronto.valuta(rete, par, dati["validazione"], dati["freqs"], dati["tetto"])
+        res = dict(storia=np.array([[r["errore"], train["punteggio"], 0.0]]), ritorni=0, passi_fatti=r["passi"], motivi={},
+                   temperatura=1.0, tipi={})
+        _salva(dove / f"partenza_{j:03d}.json", rete, par, dati, res, dict(G=1.0, spinta=1.0, scala_tempo=1.0, beta=0.3, guadagno=1.0, fondo=1e-9, errore=r["errore"]), intervalli, train, vett, val,
+               vett_val, staccati(par.fisici()))
 
 
 def leggi_variante(dove) -> list[dict]:
