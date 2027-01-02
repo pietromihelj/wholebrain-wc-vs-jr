@@ -34,3 +34,6 @@
 
 ## Dati (non versionati)
 `data/raw/lemon/` (BIDS, BrainVision; si usa `events.tsv`, non il `.vmrk`), `data/external/enigma/{sc_ctx.npy,sc_ctx_labels.txt}`, `data/external/anatomy/` (la crea la fase `anatomia`), `configs/lemon_subjects_young.txt` (143 giovani).
+
+## Ambiente
+Requisiti per l'ambiente comune con gli altri progetti di Pietro: `memory/ambiente.md`.
